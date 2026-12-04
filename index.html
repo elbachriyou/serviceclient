@@ -1,0 +1,1336 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>transitIQ Pilotage transport</title>
+<meta name="description" content="Pilotage de l'activité transport : collaborateurs, clients, opérations, transit time et analyses.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: dark "quay" rail on the left, light working surface; Import = cobalt, Export = copper everywhere. */
+:root{
+  color-scheme:light;
+  --ink:#0c1828; --ink-2:#16263b; --ink-line:#24364f;
+  --bg:#f1f3f7; --surface:#ffffff; --line:#e2e6ee; --line-2:#eef1f6;
+  --text:#121b2a; --muted:#5a6577; --faint:#8b95a5;
+  --imp:#2f5fe0; --imp-soft:#e8eefd; --exp:#e2711d; --exp-soft:#fdf0e4;
+  --good:#12784a; --good-soft:#e3f4ea; --bad:#c23232; --bad-soft:#fbe9e9; --warn:#96630c; --warn-soft:#fbf2dc;
+  --c3:#0e8f84; --c4:#a54bc4; --c5:#c9a100; --c6:#d1436b;
+  --display:"Bricolage Grotesque","IBM Plex Sans",system-ui,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --r:14px; --shadow:0 1px 2px rgba(12,24,40,.05),0 8px 24px -16px rgba(12,24,40,.18);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.5 var(--body);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--imp);outline-offset:2px}
+h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;letter-spacing:-.01em}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:var(--mono);font-size:12px}
+
+.app{display:grid;grid-template-columns:248px minmax(0,1fr);height:100%}
+.rail{background:var(--ink);color:#c9d3e2;display:flex;flex-direction:column;padding:22px 14px 16px;gap:22px;overflow:auto;position:relative}
+.rail::after{content:"";position:absolute;inset:auto 0 0 0;height:180px;pointer-events:none;opacity:.5;
+  background:repeating-linear-gradient(115deg,transparent 0 22px,rgba(255,255,255,.035) 22px 23px)}
+.brand{display:flex;align-items:center;gap:11px;padding:0 8px}
+.brand svg{width:34px;height:34px;flex:none}
+.brand b{font:700 19px/1 var(--display);color:#fff;letter-spacing:-.02em}
+.brand b i{font-style:normal;color:#8fb0ff}
+.brand small{display:block;font:500 9.5px/1 var(--mono);letter-spacing:.14em;color:#7d8ca3;margin-top:5px}
+.group-card{background:var(--ink-2);border:1px solid var(--ink-line);border-radius:12px;padding:11px 12px;display:flex;gap:10px;align-items:center;text-align:left;width:100%;color:inherit}
+.group-card:hover{border-color:#3a5173}
+.group-badge{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--imp),#1c3fa8);display:grid;place-items:center;font:700 15px var(--display);color:#fff;flex:none}
+.group-card b{display:block;color:#fff;font-weight:600;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.group-card small{color:#8493a9;font-size:11.5px}
+.group-card div{min-width:0}
+.nav{display:flex;flex-direction:column;gap:2px;z-index:1}
+.nav-label{font:500 10px var(--mono);letter-spacing:.14em;color:#64748b;padding:12px 10px 6px}
+.nav a{display:flex;align-items:center;gap:11px;padding:9px 10px;border-radius:9px;color:#b6c2d4;text-decoration:none;font-weight:500;font-size:13.5px;position:relative}
+.nav a svg{width:17px;height:17px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.nav a:hover{background:rgba(255,255,255,.05);color:#fff}
+.nav a.on{background:rgba(143,176,255,.13);color:#fff}
+.nav a.on::before{content:"";position:absolute;left:-14px;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:#8fb0ff}
+.nav a em{margin-left:auto;font:500 11px var(--mono);font-style:normal;color:#7d8ca3}
+.rail-foot{margin-top:auto;z-index:1;font-size:11.5px;color:#7d8ca3;padding:0 8px;line-height:1.45}
+.rail-foot b{color:#c9d3e2;font-weight:500}
+
+.main{display:flex;flex-direction:column;min-width:0;height:100%;overflow:hidden}
+.top{display:flex;align-items:center;gap:12px;padding:12px 28px;background:var(--surface);border-bottom:1px solid var(--line);flex:none}
+.menu-btn{display:none;border:1px solid var(--line);background:var(--surface);border-radius:9px;width:38px;height:38px}
+.crumb{color:var(--muted);font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crumb b{color:var(--text);font-weight:600}
+.top-right{margin-left:auto;display:flex;align-items:center;gap:10px}
+.sync{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);white-space:nowrap}
+.sync i{width:8px;height:8px;border-radius:50%;background:var(--good)}
+.sync.saving i{background:var(--warn)} .sync.local i{background:var(--exp)} .sync.err i{background:var(--bad)}
+.scroll{flex:1;overflow:auto;padding:26px 28px 60px}
+.wrap{max-width:1320px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+
+.btn{display:inline-flex;align-items:center;gap:7px;border-radius:10px;border:1px solid var(--line);background:var(--surface);padding:8px 14px;font-weight:500;font-size:13.5px;white-space:nowrap}
+.btn:hover{border-color:#c6cedb;background:#fafbfd}
+.btn.pri{background:var(--ink);border-color:var(--ink);color:#fff}
+.btn.pri:hover{background:#1a2e49}
+.btn.danger{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn.sm{padding:5px 10px;font-size:12.5px;border-radius:8px}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
+.btn.ghost:hover{background:var(--line-2);color:var(--text)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.icon-btn{border:0;background:transparent;border-radius:7px;width:30px;height:30px;color:var(--faint);display:inline-grid;place-items:center}
+.icon-btn:hover{background:var(--line-2);color:var(--text)}
+.icon-btn.del:hover{background:var(--bad-soft);color:var(--bad)}
+.icon-btn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.eyebrow{font:500 10.5px var(--mono);letter-spacing:.16em;color:var(--imp);text-transform:uppercase;margin-bottom:6px}
+.head h1{font-size:30px;font-weight:700;line-height:1.1}
+.head p{margin:6px 0 0;color:var(--muted);max-width:65ch}
+.head-actions{display:flex;gap:8px;flex-wrap:wrap}
+
+.filters{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px 14px}
+.filters label{display:flex;align-items:center;gap:8px;font:500 10px var(--mono);letter-spacing:.12em;color:var(--faint)}
+.sel,.inp{border:1px solid var(--line);border-radius:9px;background:var(--surface);padding:7px 10px;font-size:13.5px;min-width:0}
+.sel:hover,.inp:hover{border-color:#c6cedb}
+.filters .sel,.filters .inp{font-family:var(--body);letter-spacing:0;color:var(--text);font-weight:500}
+.filters .spacer{margin-left:auto}
+
+.note{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-radius:12px;padding:10px 14px;font-size:13px;background:var(--warn-soft);color:#5c4108;border:1px solid #efdfb2}
+.note b{font-weight:600}
+.note .btn{margin-left:auto}
+.note.bad{background:var(--bad-soft);border-color:#f1c9c9;color:#7a1f1f}
+
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:flex;flex-direction:column;gap:6px;box-shadow:var(--shadow);min-width:0}
+.kpi span.l{font-size:12.5px;color:var(--muted);font-weight:500}
+.kpi strong{font:700 24px/1.1 var(--display);letter-spacing:-.02em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.kpi strong small{font:500 12px var(--body);color:var(--muted);letter-spacing:0}
+.kpi .f{font-size:12px;color:var(--faint);display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-height:20px}
+.chip{display:inline-flex;align-items:center;gap:3px;border-radius:99px;padding:1px 8px;font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chip.good{background:var(--good-soft);color:var(--good)} .chip.bad{background:var(--bad-soft);color:var(--bad)} .chip.neu{background:var(--line-2);color:var(--muted)}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:500;white-space:nowrap}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.pill.imp{background:var(--imp-soft);color:#1f46b4} .pill.exp{background:var(--exp-soft);color:#a84e0c}
+
+.grid{display:grid;gap:14px}
+.g-2-1{grid-template-columns:minmax(0,2fr) minmax(0,1fr)} .g-2{grid-template-columns:repeat(2,minmax(0,1fr))} .g-3{grid-template-columns:repeat(3,minmax(0,1fr))} .g-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);min-width:0;display:flex;flex-direction:column}
+.card-h{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 18px 0;flex-wrap:wrap}
+.card-h h3{font-size:16px;font-weight:600}
+.card-h p{margin:2px 0 0;color:var(--muted);font-size:12.5px}
+.card-b{padding:14px 18px 18px;flex:1;min-width:0}
+.seg{display:inline-flex;background:var(--line-2);border-radius:9px;padding:3px;gap:2px;flex-wrap:wrap}
+.seg button{border:0;background:transparent;border-radius:7px;padding:4px 11px;font-size:12.5px;font-weight:500;color:var(--muted)}
+.seg button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(12,24,40,.12)}
+.legend{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+svg.chart{width:100%;height:auto;display:block;overflow:visible}
+svg.chart text{font:11px var(--body);fill:var(--muted);font-variant-numeric:tabular-nums}
+svg.chart .gl{stroke:var(--line);stroke-width:1}
+svg.chart .hv .x{opacity:0} svg.chart .hv:hover .x{opacity:1}
+svg.chart .seg-r:hover{filter:brightness(1.12)}
+.hb{display:flex;flex-direction:column;gap:11px}
+.hb-row{display:grid;grid-template-columns:minmax(90px,150px) minmax(0,1fr) 118px;gap:12px;align-items:center;font-size:13px}
+.hb-row .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.hb-row .n small{display:block;color:var(--faint);font-weight:400;font-size:11.5px}
+.hb-track{height:12px;background:var(--line-2);border-radius:4px;position:relative}
+.hb-track i{display:block;height:100%;border-radius:0 4px 4px 0;min-width:2px}
+.hb-track u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--text);border-radius:1px}
+.hb-row .v{font-variant-numeric:tabular-nums;font-weight:600;text-align:right;white-space:nowrap}
+.avg-note{font-size:12px;color:var(--muted);margin-top:12px;display:flex;align-items:center;gap:8px}
+.avg-note u{display:inline-block;width:2px;height:14px;background:var(--text)}
+.donut{display:flex;align-items:center;gap:20px;flex-wrap:wrap;justify-content:center}
+.donut svg{width:150px;height:150px;flex:none}
+.donut-l{display:flex;flex-direction:column;gap:12px;font-size:13px;min-width:140px}
+.donut-l div{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center}
+.donut-l small{grid-column:2/4;color:var(--faint);font-size:11.5px;margin-top:-6px}
+.sw{width:10px;height:10px;border-radius:3px;display:inline-block}
+
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{font:500 10.5px var(--mono);letter-spacing:.1em;color:var(--faint);text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap;text-transform:uppercase}
+td{padding:10px 12px;border-bottom:1px solid var(--line-2);vertical-align:middle;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:#fafbfd}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+td.wrapc{white-space:normal;min-width:220px}
+tfoot td{font-weight:600;border-top:1px solid var(--line);background:#fafbfd}
+.who{display:flex;align-items:center;gap:10px}
+.av{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;font:600 12px var(--display);color:#fff;flex:none}
+.who b{font-weight:600;display:block} .who small{color:var(--faint);font-size:12px}
+.stars{font-size:14px;letter-spacing:1px;background:linear-gradient(90deg,#e0a100 var(--p,0%),#d9dee7 var(--p,0%));-webkit-background-clip:text;background-clip:text;color:transparent;white-space:nowrap}
+.share{display:inline-block;width:70px;height:6px;background:var(--line-2);border-radius:3px;vertical-align:middle;margin-right:8px}
+.share i{display:block;height:100%;background:var(--imp);border-radius:3px}
+.empty{padding:36px 18px;text-align:center;color:var(--muted)}
+.empty b{display:block;font:600 16px var(--display);color:var(--text);margin-bottom:4px}
+.empty .btn{margin-top:12px}
+
+.stat-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:0 24px}
+.stat-list div{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line-2);font-size:13.5px}
+.stat-list span{color:var(--muted)} .stat-list b{font-weight:600;font-variant-numeric:tabular-nums}
+
+.review{display:grid;grid-template-columns:auto 1fr auto;gap:12px;padding:14px 0;border-bottom:1px solid var(--line-2);align-items:start}
+.review:last-child{border-bottom:0}
+.review p{margin:4px 0 0;color:var(--text);max-width:70ch;white-space:pre-wrap;overflow-wrap:anywhere}
+.review .crit{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:6px}
+
+.drop{border:2px dashed #c5cede;border-radius:var(--r);padding:38px 20px;text-align:center;background:var(--surface);transition:.15s}
+.drop.over{border-color:var(--imp);background:var(--imp-soft)}
+.drop h3{font-size:18px} .drop p{color:var(--muted);margin:6px auto 14px;max-width:56ch}
+.map-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field>span{font-size:12.5px;font-weight:500;color:var(--muted)}
+.field>span em{color:var(--bad);font-style:normal}
+.field .inp,.field .sel{width:100%}
+textarea.inp{resize:vertical;min-height:84px}
+.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.form-grid .full{grid-column:1/-1}
+.starpick{display:flex;gap:4px}
+.starpick button{border:0;background:transparent;font-size:24px;line-height:1;color:#d5dbe5;padding:0 1px}
+.starpick button.on{color:#e0a100}
+
+.overlay{position:fixed;inset:0;background:rgba(12,24,40,.5);display:grid;place-items:center;padding:16px;z-index:50;animation:fade .15s}
+.modal{background:var(--surface);border-radius:16px;width:min(580px,100%);max-height:calc(100% - 20px);display:flex;flex-direction:column;box-shadow:0 30px 80px -20px rgba(12,24,40,.5)}
+.modal header{padding:18px 22px 0;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.modal header h2{font-size:20px}
+.modal .mb{padding:16px 22px;overflow:auto}
+.modal footer{padding:14px 22px 18px;display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--line-2);flex-wrap:wrap}
+.modal .hint{color:var(--muted);font-size:13px;margin:0 0 14px}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;font-size:13.5px;z-index:60;box-shadow:var(--shadow);max-width:calc(100% - 32px)}
+.tip{position:fixed;z-index:70;background:var(--ink);color:#fff;font-size:12px;line-height:1.5;padding:7px 10px;border-radius:8px;pointer-events:none;white-space:pre-line;font-variant-numeric:tabular-nums;max-width:260px}
+
+.welcome{max-width:760px;margin:4vh auto 0;background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
+.welcome-top{background:var(--ink);color:#fff;padding:30px 32px;position:relative;overflow:hidden}
+.welcome-top::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,transparent 0 26px,rgba(255,255,255,.04) 26px 27px)}
+.welcome-top h1{font-size:30px;position:relative;z-index:1}
+.welcome-top p{color:#b6c2d4;margin:8px 0 0;max-width:58ch;position:relative;z-index:1}
+.welcome form{padding:26px 32px 30px;display:flex;flex-direction:column;gap:18px}
+.welcome .acts{display:flex;gap:10px;flex-wrap:wrap}
+.loading{padding:80px 20px;text-align:center;color:var(--muted)}
+
+
+.scroll{background:linear-gradient(180deg,#e6ebf4 0,var(--bg) 240px)}
+.kpi{position:relative;overflow:hidden;transition:transform .15s,box-shadow .15s}
+.kpi::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0;background:var(--k,var(--line))}
+.kpi:hover{transform:translateY(-2px);box-shadow:0 2px 4px rgba(12,24,40,.06),0 14px 30px -16px rgba(12,24,40,.28)}
+.kpi .h{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:24px}
+.card-h{padding-bottom:12px;border-bottom:1px solid var(--line-2)}
+.hb-track{height:14px;border-radius:5px}.hb-track i{border-radius:0 5px 5px 0}
+.head{padding-bottom:4px}
+.addmenu{position:relative}
+.addmenu summary{list-style:none}.addmenu summary::-webkit-details-marker{display:none}
+.addmenu .pop{position:absolute;right:0;top:calc(100% + 8px);background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 40px -12px rgba(12,24,40,.3);padding:6px;display:flex;flex-direction:column;min-width:230px;z-index:30}
+.addmenu .pop button{border:0;background:transparent;text-align:left;padding:9px 12px;border-radius:8px;font-weight:500;display:flex;flex-direction:column}
+.addmenu .pop button small{font-weight:400;color:var(--faint);font-size:12px}
+.addmenu .pop button:hover{background:var(--line-2)}
+.info{font-size:13px;color:var(--muted);background:var(--imp-soft);border-radius:10px;padding:9px 13px}
+.gate{position:fixed;inset:0;z-index:80;background:var(--ink);display:grid;place-items:center;padding:20px;overflow:auto}
+.gate[hidden]{display:none}
+.gate::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,transparent 0 26px,rgba(255,255,255,.035) 26px 27px);pointer-events:none}
+.gate-panel{position:relative;width:min(540px,100%);background:var(--surface);border-radius:20px;padding:30px 32px;display:flex;flex-direction:column;gap:16px;box-shadow:0 40px 100px -30px rgba(0,0,0,.7)}
+.gate-panel .brand{padding:0}.gate-panel .brand b{color:var(--text)}.gate-panel .brand b i{color:var(--imp)}
+.gate-panel h1{font-size:26px}.gate-panel p{margin:0;color:var(--muted)}
+.gate-panel form{display:flex;flex-direction:column;gap:14px}
+.space{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface);text-align:left;width:100%}
+.space:hover{border-color:var(--imp);background:var(--imp-soft)}
+.space b{display:block;font-weight:600}.space small{color:var(--muted)}
+.gate-err{color:var(--bad);font-weight:500;font-size:13px}
+.check{display:flex;gap:8px;align-items:center;font-size:13.5px}
+.toast{z-index:90}
+.modal.wide{width:min(900px,100%)}
+.modal h4{font:600 14px var(--display);margin:20px 0 10px}
+.mini{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px}
+.mini div{background:var(--bg);border-radius:10px;padding:10px 12px}
+.mini span{display:block;font-size:12px;color:var(--muted)}.mini b{font:700 17px var(--display);font-variant-numeric:tabular-nums}
+.rowlink{border:0;background:none;padding:0;text-align:left}.rowlink:hover b{text-decoration:underline;color:var(--imp)}
+.goal{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:22px;align-items:center}
+.goal strong{font:700 22px var(--display);display:block}.goal small{color:var(--muted)}
+.goal-bar{height:16px;background:var(--line-2);border-radius:8px;position:relative}
+.goal-bar i{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,var(--imp),#5b83f0)}
+.goal-bar u{position:absolute;top:-5px;bottom:-5px;width:2px;background:var(--text)}
+.goal-leg{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:7px}
+.rail-foot .btn{margin-top:10px;background:transparent;border-color:var(--ink-line);color:#c9d3e2}
+.rail-foot .btn:hover{background:var(--ink-2);border-color:#3a5173}
+@media (max-width:700px){.goal{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:1180px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.g-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:900px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .rail{position:fixed;inset:0 auto 0 0;width:260px;z-index:40;transform:translateX(-100%);transition:transform .2s}
+  .rail.open{transform:none;box-shadow:0 0 0 100vmax rgba(12,24,40,.45)}
+  .menu-btn{display:block}
+  .g-2-1,.g-2,.g-3{grid-template-columns:minmax(0,1fr)}
+  .scroll{padding:18px 16px 50px}.top{padding:10px 16px}
+}
+@media (max-width:560px){.kpis,.g-4{grid-template-columns:repeat(2,minmax(0,1fr))}.form-grid{grid-template-columns:minmax(0,1fr)}.head h1{font-size:25px}.sync span{display:none}.hb-row{grid-template-columns:minmax(70px,100px) minmax(0,1fr) 92px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="rail" id="rail">
+    <div class="brand">
+      <svg viewBox="0 0 34 34"><rect width="34" height="34" rx="9" fill="#2f5fe0"/><path d="M7 22.5 13.5 11l4.2 7 2.6-4.1L27 22.5Z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M9 26h16" stroke="#e2711d" stroke-width="2" stroke-linecap="round"/></svg>
+      <div><b>transit<i>IQ</i></b><small>PILOTAGE TRANSPORT</small></div>
+    </div>
+    <button class="group-card" data-act="settings" id="groupCard" title="Paramètres du groupe">
+      <span class="group-badge" id="gBadge">·</span><div><b id="gName">Mon groupe</b><small id="gMgr">Espace manager</small></div>
+    </button>
+    <nav class="nav" id="nav"></nav>
+    <div class="rail-foot" id="railFoot"></div>
+  </aside>
+  <main class="main">
+    <header class="top">
+      <button class="menu-btn" id="menuBtn" aria-label="Menu">☰</button>
+      <div class="crumb" id="crumb"></div>
+      <div class="top-right">
+        <div class="sync" id="sync"><i></i><span>Connexion…</span></div>
+        <details class="addmenu" id="addMenu"><summary class="btn">+ Ajouter</summary><div class="pop">
+          <button data-act="addOp">Opération<small>Un dossier de transport</small></button>
+          <button data-act="addCli">Client<small>Fiche client et responsable</small></button>
+          <button data-act="addEmp">Collaborateur<small>Profil d'un membre de l'équipe</small></button>
+          <button data-act="addDest">Destination<small>Avec son transit time de base</small></button>
+          <button data-act="addReview">Notation<small>Note et remarque</small></button></div></details>
+        <button class="btn pri" data-act="export" id="exportBtn">Exporter en Excel</button>
+      </div>
+    </header>
+    <div class="scroll" id="scroll"><div class="wrap" id="view"><div class="loading">Connexion à vos données…</div></div></div>
+  </main>
+</div>
+<div class="gate" id="gate" hidden></div>
+<div id="modalRoot"></div>
+<div class="tip" id="tip" hidden></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+"use strict";
+/* ---------- helpers ---------- */
+const $=(s,r=document)=>r.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone=o=>JSON.parse(JSON.stringify(o));
+const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-3);
+const nf0=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:0});
+const nf1=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});
+const nfc=new Intl.NumberFormat('fr-FR',{notation:'compact',maximumFractionDigits:1});
+const CUR={EUR:'€',MAD:'DH',USD:'$'};
+const sym=()=>CUR[S.meta?.currency]||'€';
+const unit=()=>S.meta?.unit||'tonnes';
+const fm=v=>nf0.format(v||0)+' '+sym();
+const fn=v=>nf0.format(v||0);
+const f1=v=>nf1.format(v||0);
+const fd=v=>v==null||isNaN(v)?'–':nf1.format(v)+' j';
+const pct=v=>isFinite(v)?nf1.format(v*100)+' %':'–';
+const pad=n=>String(n).padStart(2,'0');
+const isoOf=d=>d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate());
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const D=s=>new Date(s+'T00:00:00Z');
+const addDays=(s,n)=>{const d=D(s);d.setUTCDate(d.getUTCDate()+n);return isoOf(d)};
+const frDate=s=>s?s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4):'–';
+const MODES=['Maritime','Aérien','Routier','Ferroviaire'];
+const PAL=['#2f5fe0','#e2711d','#0e8f84','#a54bc4','#c9a100','#d1436b'];
+const OTHER='#9aa4b3';
+const initials=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase();
+const avColor=id=>{let h=0;for(const c of String(id))h=(h*31+c.charCodeAt(0))>>>0;return ['#2f5fe0','#0e8f84','#a54bc4','#b65a12','#3c4f6b','#b83a5d'][h%6]};
+const IC={edit:'<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>',del:'<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>',star:'<svg viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9 6.6 19.800l1.1-6.1L3.200 9.400l6.100-.8Z"/></svg>'};
+
+/* ---------- state ---------- */
+const S={meta:null,employees:{},clients:{},reviews:{},destinations:{},ops:{},sync:null};
+const store={known:new Set(),readOnly:false,saving:false,err:''};
+const F={period:'365',from:'',to:'',flow:'all',mode:'all'};
+const U={dashG:'m',cmp:'vol',A:{tab:'seg',metric:'rev',g:'m',dim:'emp',ym:'rev'},O:{q:'',limit:60,ids:[]},sel:new Set()};
+let I=null; // import session
+
+
+const LSA='tiq-accounts',LSD='tiq-data-',SES='tiq-session';
+let accounts=[],cur=null,gate={view:'list',id:null,err:''},pendingRestore=null;
+const te=new TextEncoder(),td=new TextDecoder();
+const b64=u=>{let r='';for(let i=0;i<u.length;i+=8192)r+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(r)};
+const ub64=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));
+async function deriveKey(pw,salt){const k=await crypto.subtle.importKey('raw',te.encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:150000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},true,['encrypt','decrypt'])}
+async function enc(key,obj){const iv=crypto.getRandomValues(new Uint8Array(12));const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,te.encode(JSON.stringify(obj))));return b64(iv)+'.'+b64(ct)}
+async function dec(key,str){const [i,c]=str.split('.');return JSON.parse(td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(i)},key,ub64(c))))}
+let pTimer=null,pBusy=false,pAgain=false;
+function save(){if(!cur)return;store.saving=true;paintSync();clearTimeout(pTimer);pTimer=setTimeout(persist,120)}
+async function persist(){
+  clearTimeout(pTimer);if(!cur)return;if(pBusy){pAgain=true;return}pBusy=true;
+  const had=store.err;
+  try{localStorage.setItem(LSD+cur.id,await enc(cur.key,S));store.err=''}catch(e){store.err='Enregistrement impossible : le stockage du navigateur est plein ou bloqué. Téléchargez une sauvegarde depuis la page Import.'}
+  pBusy=false;if(pAgain){pAgain=false;return persist()}
+  store.saving=false;paintSync();if(store.err!==had)render();
+}
+const saveAccounts=()=>localStorage.setItem(LSA,JSON.stringify(accounts));
+function resetS(){Object.assign(S,{meta:null,employees:{},clients:{},reviews:{},destinations:{},ops:{},sync:null})}
+async function setSession(){try{sessionStorage.setItem(SES,JSON.stringify({id:cur.id,k:b64(new Uint8Array(await crypto.subtle.exportKey('raw',cur.key)))}))}catch(e){}}
+async function openSpace(acc,key,data){resetS();Object.assign(S,data);S.destinations=S.destinations||{};cur={id:acc.id,key};await setSession();gate={view:'list',id:null,err:''};render();resumeSync()}
+async function gateLogin(pw){
+  const acc=accounts.find(x=>x.id===gate.id);
+  try{const key=await deriveKey(pw,ub64(acc.salt));const data=await dec(key,localStorage.getItem(LSD+acc.id));await openSpace(acc,key,data)}
+  catch(e){gate.err='Mot de passe incorrect.';renderGate()}
+}
+async function gateCreate(d){
+  const fail=m=>{gate.err=m;gate.draft=d;renderGate()};
+  if(accounts.length>=3)return fail('Les 3 espaces sont déjà créés.');
+  if((d.pw||'').length<6)return fail('Choisissez un mot de passe d\'au moins 6 caractères.');
+  if(d.pw!==d.pw2)return fail('Les deux mots de passe ne sont pas identiques.');
+  const salt=crypto.getRandomValues(new Uint8Array(16)),key=await deriveKey(d.pw,salt);
+  const acc={id:uid(),group:d.group.trim(),manager:(d.manager||'').trim(),salt:b64(salt)};
+  resetS();S.meta={group:acc.group,manager:acc.manager,currency:d.currency,unit:(d.unit||'').trim()||'tonnes',createdAt:today()};
+  cur={id:acc.id,key};if(d.demo)loadDemo();
+  await persist();accounts.push(acc);saveAccounts();await setSession();gate={view:'list',id:null,err:''};location.hash='tableau-de-bord';render();
+}
+async function changePw(pw){
+  const acc=accounts.find(x=>x.id===cur.id),salt=crypto.getRandomValues(new Uint8Array(16));
+  cur.key=await deriveKey(pw,salt);await persist();acc.salt=b64(salt);saveAccounts();await setSession();toast('Mot de passe modifié.');
+}
+async function logout(){closeModal();await persist();cur=null;stopSync();try{sessionStorage.removeItem(SES)}catch(e){}resetS();gate={view:accounts.length?'list':'new',id:null,err:''};render()}
+function renderGate(){
+  const g=$('#gate');g.hidden=false;
+  const brand=`<div class="brand">${$('.rail .brand').innerHTML}</div>`,err=gate.err?`<div class="gate-err" role="alert">${esc(gate.err)}</div>`:'';
+  const acc=accounts.find(x=>x.id===gate.id),dr=gate.draft||{};
+  let h;
+  if(!(window.crypto&&crypto.subtle))h=`<h1>Connexion sécurisée requise</h1><p>Ouvrez l'application depuis son adresse https (Vercel) pour que vos données puissent être chiffrées.</p>`;
+  else if(gate.view==='login'&&acc)h=`<h1>${esc(acc.group)}</h1><p>${esc(acc.manager||'Espace manager')} · saisissez votre mot de passe.</p><form id="gateLogin"><label class="field"><span>Mot de passe</span><input class="inp" type="password" id="g-pw" name="pw" required autocomplete="current-password"></label>${err}<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri">Ouvrir mon espace</button><button type="button" class="btn" data-act="gateBack">Retour</button><button type="button" class="btn ghost sm" data-act="gateDel" style="margin-left:auto">Supprimer cet espace</button></div></form>`;
+  else if(gate.view==='del'&&acc)h=`<h1>Supprimer « ${esc(acc.group)} » ?</h1><p>Toutes les données de cet espace seront effacées de ce navigateur, sans retour possible. Tapez SUPPRIMER pour confirmer.</p><form id="gateDelForm"><input class="inp" id="g-del" name="word" autocomplete="off" required>${err}<div style="display:flex;gap:8px"><button class="btn danger">Supprimer définitivement</button><button type="button" class="btn" data-act="gateBack">Annuler</button></div></form>`;
+  else if(gate.view==='new'||!accounts.length)h=`<h1>Créer votre espace manager</h1><p>Vous y gérez votre groupe en toute autonomie. Les autres managers n'y ont pas accès.</p><form id="gateNewForm"><div class="form-grid">
+    <label class="field full"><span>Nom du groupe ou service <em>*</em></span><input class="inp" id="g-group" name="group" required value="${esc(dr.group)}" placeholder="Ex. Groupe Import Maritime"></label>
+    <label class="field full"><span>Votre nom</span><input class="inp" id="g-manager" name="manager" value="${esc(dr.manager)}" placeholder="Ex. Marie Laurent"></label>
+    <label class="field"><span>Devise</span><select class="sel" id="g-currency" name="currency">${[['EUR','Euro (€)'],['MAD','Dirham (DH)'],['USD','Dollar ($)']].map(([v,l])=>`<option value="${v}" ${dr.currency===v?'selected':''}>${l}</option>`).join('')}</select></label>
+    <label class="field"><span>Unité de volume</span><input class="inp" id="g-unit" name="unit" value="${esc(dr.unit||'tonnes')}"></label>
+    <label class="field"><span>Mot de passe <em>*</em></span><input class="inp" type="password" id="g-npw" name="pw" required minlength="6" autocomplete="new-password"></label>
+    <label class="field"><span>Confirmation <em>*</em></span><input class="inp" type="password" id="g-npw2" name="pw2" required autocomplete="new-password"></label></div>
+    <label class="check"><input type="checkbox" id="g-demo" name="demo" value="1" ${dr.demo?'checked':''}> Charger des données d'exemple pour découvrir l'application</label>
+    <p style="font-size:12.5px">Notez bien votre mot de passe : il chiffre vos données et ne peut pas être récupéré en cas d'oubli.</p>${err}
+    <div style="display:flex;gap:8px"><button class="btn pri">Créer mon espace</button>${accounts.length?'<button type="button" class="btn" data-act="gateBack">Retour</button>':''}</div></form>`;
+  else h=`<h1>Choisissez votre espace</h1><p>Chaque manager dispose de son propre espace, protégé par mot de passe.</p>${accounts.map(x=>`<button class="space" data-act="gatePick" data-id="${x.id}"><span class="group-badge">${esc((x.group||'·')[0].toUpperCase())}</span><span><b>${esc(x.group)}</b><small>${esc(x.manager||'Espace manager')}</small></span></button>`).join('')}${accounts.length<3?`<button class="btn" data-act="gateNew">Créer un espace manager (${accounts.length} sur 3 utilisés)</button>`:''}`;
+  g.innerHTML=`<div class="gate-panel">${brand}${h}</div>`;
+  const f=g.querySelector('input:not([type=checkbox])');if(f&&!f.value)f.focus();
+}
+function bucketCounts(){const c={};for(const o of Object.values(S.ops))c[o._b]=(c[o._b]||0)+1;return c}
+function pickBucket(date,counts){const base='ops_'+date.slice(0,7);let b=base,n=1;while((counts[b]||0)>=700)b=base+'_'+(++n);counts[b]=(counts[b]||0)+1;return b}
+async function init(){
+  renderNav();
+  try{accounts=JSON.parse(localStorage.getItem(LSA)||'[]')}catch(e){accounts=[]}
+  try{const x=JSON.parse(sessionStorage.getItem(SES)||'null'),acc=x&&accounts.find(y=>y.id===x.id);
+    if(acc){const key=await crypto.subtle.importKey('raw',ub64(x.k),'AES-GCM',true,['encrypt','decrypt']);await openSpace(acc,key,await dec(key,localStorage.getItem(LSD+acc.id)));return}}catch(e){}
+  gate.view=accounts.length?'list':'new';render();
+}
+
+/* ---------- data access ---------- */
+const emps=()=>Object.values(S.employees).sort((a,b)=>a.name.localeCompare(b.name,'fr'));
+const clis=()=>Object.values(S.clients).sort((a,b)=>a.name.localeCompare(b.name,'fr'));
+const empName=id=>S.employees[id]?.name||(id?'Collaborateur supprimé':'Non attribué');
+const dests=()=>Object.values(S.destinations).sort((a,b)=>a.name.localeCompare(b.name,'fr'));
+const destName=id=>S.destinations[id]?.name||(id?'Destination supprimée':'–');
+const hasBase=d=>d&&d.base!=null&&d.base!=='';
+function destStats(ops){const by=groupBy(ops.filter(o=>o.destinationId),o=>o.destinationId);return dests().map(d=>{const l=by.get(d.id)||[],t=l.filter(o=>o.transit!=null),avg=t.length?mean(t.map(o=>o.transit)):null,hb=hasBase(d);return {d,n:l.length,tn:t.length,avg,delta:hb&&avg!=null?avg-d.base:null,onTime:hb&&t.length?t.filter(o=>o.transit<=d.base).length/t.length:null}})}
+const deltaChip=v=>v==null?'<span style="color:var(--faint)">–</span>':`<span class="chip ${Math.abs(v)<.05?'neu':v<=0?'good':'bad'}">${Math.abs(v)<.05?'':v>0?'+':'−'}${nf1.format(Math.abs(v))} j</span>`;
+const cliName=id=>S.clients[id]?.name||(id?'Client supprimé':'Sans client');
+const hasDemo=()=>[S.employees,S.clients,S.reviews,S.destinations,S.ops].some(m=>Object.values(m).some(x=>x.demo));
+function range(){
+  const t=today();
+  if(F.period==='all')return null;
+  if(F.period==='ytd')return {from:t.slice(0,4)+'-01-01',to:t};
+  if(F.period==='custom')return (F.from||F.to)?{from:F.from||'0000-01-01',to:F.to||'9999-12-31',custom:true}:null;
+  return {from:addDays(t,-(+F.period-1)),to:t};
+}
+function fops(r=range()){
+  return Object.values(S.ops).filter(o=>(!r||(o.date>=r.from&&o.date<=r.to))&&(F.flow==='all'||o.flow===F.flow)&&(F.mode==='all'||o.mode===F.mode));
+}
+function prevOps(){
+  const r=range();if(!r||r.custom&&(!F.from||!F.to))return null;
+  const len=Math.round((D(r.to)-D(r.from))/864e5)+1;
+  return fops({from:addDays(r.from,-len),to:addDays(r.from,-1)});
+}
+function agg(ops){
+  const a={n:0,rev:0,cost:0,vol:0,ti:0,tin:0,te:0,ten:0,t:0,tn:0};
+  for(const o of ops){a.n++;a.rev+=o.revenue||0;a.cost+=o.cost||0;a.vol+=o.volume||0;
+    if(o.transit!=null&&o.transit!==''){a.t+=o.transit;a.tn++;if(o.flow==='Import'){a.ti+=o.transit;a.tin++}else{a.te+=o.transit;a.ten++}}}
+  a.margin=a.rev-a.cost;a.tImp=a.tin?a.ti/a.tin:null;a.tExp=a.ten?a.te/a.ten:null;a.tAvg=a.tn?a.t/a.tn:null;
+  return a;
+}
+function groupBy(ops,key){const m=new Map();for(const o of ops){const k=key(o);if(!m.has(k))m.set(k,[]);m.get(k).push(o)}return m}
+const metricOf=(a,m)=>m==='rev'?a.rev:m==='vol'?a.vol:m==='cost'?a.cost:m==='margin'?a.margin:a.n;
+const METRICS={rev:"Chiffre d'affaires",vol:'Volume',n:'Opérations',cost:'Coûts de transport'};
+const fmtMetric=(m,v)=>m==='rev'||m==='cost'||m==='margin'?fm(v):m==='vol'?f1(v)+' '+unit():fn(v);
+function isoWeek(s){const d=D(s);const day=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-day+3);const y=d.getUTCFullYear();const j=new Date(Date.UTC(y,0,4));const w=1+Math.round(((d-j)/864e5-3+((j.getUTCDay()+6)%7))/7);return y+'-S'+pad(w)}
+const pKey=(s,g)=>g==='y'?s.slice(0,4):g==='m'?s.slice(0,7):isoWeek(s);
+const MONTHS=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+const pLabel=(k,g)=>g==='y'?k:g==='m'?MONTHS[+k.slice(5,7)-1]+' '+k.slice(2,4):k.slice(5)+' · '+k.slice(2,4);
+function pSeq(ops,g,max){
+  if(!ops.length)return [];
+  let a=ops[0].date,b=a;for(const o of ops){if(o.date<a)a=o.date;if(o.date>b)b=o.date}
+  const keys=[];let last='';
+  for(let d=a,i=0;d<=b&&i<8000;d=addDays(d,1),i++){const k=pKey(d,g);if(k!==last){keys.push(k);last=k}}
+  return max?keys.slice(-max):keys;
+}
+function rating(empId){const r=Object.values(S.reviews).filter(x=>x.employeeId===empId);return r.length?{avg:r.reduce((s,x)=>s+x.score,0)/r.length,n:r.length}:null}
+function empStats(ops){
+  const by=groupBy(ops,o=>o.employeeId||'');
+  return emps().map(e=>{const a=agg(by.get(e.id)||[]);return {e,...a,clients:Object.values(S.clients).filter(c=>c.employeeId===e.id).length,rating:rating(e.id)}});
+}
+function cliStats(ops){const by=groupBy(ops,o=>o.clientId||'');return clis().map(c=>({c,...agg(by.get(c.id)||[])}))}
+const mean=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:0;
+
+/* ---------- charts ---------- */
+function niceMax(v){if(!(v>0))return 1;const p=10**Math.floor(Math.log10(v)),m=v/p;return (m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*p}
+const legend=s=>s.length>1?`<div class="legend">${s.map(x=>`<span><i style="background:${x.color}"></i>${esc(x.name)}</span>`).join('')}</div>`:'';
+const noData=(t='Aucune donnée sur cette période')=>`<div class="empty"><b>${t}</b>Ajoutez des opérations ou élargissez les filtres.</div>`;
+function axis(W,H,L,R,T,B,max,fmt){let s='';for(let k=0;k<=4;k++){const v=max*k/4,y=T+(H-T-B)*(1-k/4);s+=`<line class="gl" x1="${L}" x2="${W-R}" y1="${y}" y2="${y}"/><text x="${L-8}" y="${y+4}" text-anchor="end">${esc(fmt(v))}</text>`}return s}
+function lineChart({labels,series,fmt,axisFmt,area=true,wide}){
+  const n=labels.length;if(!n)return noData();
+  const W=wide?1040:760,H=wide?300:250,L=54,R=14,T=12,B=30;
+  const max=niceMax(Math.max(0,...series.flatMap(s=>s.values.filter(v=>v!=null))));
+  const x=i=>n===1?L+(W-L-R)/2:L+i*(W-L-R)/(n-1),y=v=>T+(H-T-B)*(1-Math.max(0,v)/max);
+  let s=axis(W,H,L,R,T,B,max,axisFmt||(v=>nfc.format(v)));
+  series.forEach((se,k)=>{
+    const idx=se.values.map((v,i)=>v==null?-1:i).filter(i=>i>=0);if(!idx.length)return;
+    const pts=idx.map(i=>x(i).toFixed(1)+' '+y(se.values[i]).toFixed(1)),last=idx[idx.length-1];
+    if(area&&k===0&&idx.length>1)s+=`<path d="M${pts.join('L')}L${x(last)} ${H-B}L${x(idx[0])} ${H-B}Z" fill="${se.color}" opacity=".09"/>`;
+    if(idx.length>1)s+=`<path d="M${pts.join('L')}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    s+=`<circle cx="${x(last)}" cy="${y(se.values[last])}" r="4.5" fill="${se.color}" stroke="#fff" stroke-width="2"/>`;
+  });
+  const step=Math.ceil(n/(n<=12?12:8)),w=n>1?(W-L-R)/(n-1):W-L-R;
+  labels.forEach((l,i)=>{
+    if(i%step===0)s+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle">${esc(l)}</text>`;
+    const tip=l+'\n'+series.map(se=>se.name+' : '+(se.values[i]==null?'–':fmt(se.values[i]))).join('\n');
+    s+=`<g class="hv" data-tip="${esc(tip)}"><rect x="${x(i)-w/2}" y="${T}" width="${w}" height="${H-T-B}" fill="transparent"/><line class="x" x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${H-B}" stroke="#121b2a" stroke-opacity=".25"/>${series.map(se=>se.values[i]==null?'':`<circle class="x" cx="${x(i)}" cy="${y(se.values[i])}" r="4" fill="${se.color}" stroke="#fff" stroke-width="2"/>`).join('')}</g>`;
+  });
+  return legend(series)+`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img">${s}</svg>`;
+}
+function spark(v,c){if(!v||v.length<2)return '';const mx=Math.max(...v),mn=Math.min(...v,0),W=72,H=24;const p=v.map((x,i)=>(i*W/(v.length-1)).toFixed(1)+' '+(H-2-(x-mn)/((mx-mn)||1)*(H-4)).toFixed(1));return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><path d="M${p.join('L')}L${W} ${H}L0 ${H}Z" fill="${c}" opacity=".13"/><path d="M${p.join('L')}" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round"/></svg>`}
+function colChart({labels,series,fmt,axisFmt}){
+  const n=labels.length;if(!n)return noData();
+  const W=1040,H=300,L=54,R=10,T=12,B=30;
+  const tot=labels.map((_,i)=>series.reduce((s,se)=>s+Math.max(0,se.values[i]),0));
+  const max=niceMax(Math.max(0,...tot)),bw=(W-L-R)/n,w=Math.min(44,bw*.64),h=v=>(H-T-B)*v/max;
+  let s=axis(W,H,L,R,T,B,max,axisFmt||(v=>nfc.format(v)));
+  const step=Math.ceil(n/10);
+  labels.forEach((l,i)=>{
+    const cx=L+bw*(i+.5);let y0=H-B;
+    series.forEach(se=>{const v=Math.max(0,se.values[i]);if(!v)return;const hh=h(v);y0-=hh;
+      s+=`<rect class="seg-r" x="${cx-w/2}" y="${y0+(hh>3?1:0)}" width="${w}" height="${Math.max(1,hh-(hh>3?2:0))}" rx="2.500" fill="${se.color}" data-tip="${esc(l+'\n'+se.name+' : '+fmt(v)+(series.length>1?'\nTotal : '+fmt(tot[i]):''))}"/>`});
+    if(i%step===0)s+=`<text x="${cx}" y="${H-8}" text-anchor="middle">${esc(l)}</text>`;
+  });
+  return legend(series)+`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img">${s}</svg>`;
+}
+function hbars(rows,fmt,avg,avgLabel){
+  if(!rows.length)return noData('Rien à comparer pour le moment');
+  const max=Math.max(avg||0,...rows.map(r=>r.max||r.value))||1;
+  return `<div class="hb">${rows.map(r=>`<div class="hb-row" data-tip="${esc(r.label+' : '+fmt(r.value)+(avg!=null?'\nMoyenne : '+fmt(avg):''))}"><div class="n">${esc(r.label)}${r.sub?`<small>${esc(r.sub)}</small>`:''}</div><div class="hb-track"><i style="width:${Math.max(0,r.value)/max*100}%;background:${r.color||'var(--imp)'}"></i>${avg!=null?`<u style="left:${avg/max*100}%"></u>`:''}</div><div class="v">${esc(fmt(r.value))}</div></div>`).join('')}</div>${avg!=null?`<div class="avg-note"><u></u>${esc(avgLabel||'Moyenne')} : <b>${esc(fmt(avg))}</b></div>`:''}`;
+}
+function donut(a,b,center,sub){
+  const t=a+b,C=2*Math.PI*52,pa=t?a/t:0,gap=t&&a&&b?3:0;
+  return `<svg viewBox="0 0 130 130"><circle cx="65" cy="65" r="52" fill="none" stroke="var(--line-2)" stroke-width="16"/>${t?`<circle cx="65" cy="65" r="52" fill="none" stroke="var(--imp)" stroke-width="16" stroke-dasharray="${Math.max(0,pa*C-gap)} ${C}" transform="rotate(-90 65 65)"/><circle cx="65" cy="65" r="52" fill="none" stroke="var(--exp)" stroke-width="16" stroke-dasharray="${Math.max(0,(1-pa)*C-gap)} ${C}" stroke-dashoffset="${-pa*C}" transform="rotate(-90 65 65)"/>`:''}<text x="65" y="64" text-anchor="middle" style="font:700 22px var(--display);fill:var(--text)">${esc(center)}</text><text x="65" y="80" text-anchor="middle" style="font:11px var(--body);fill:var(--muted)">${esc(sub)}</text></svg>`;
+}
+
+/* ---------- UI atoms ---------- */
+const seg=(path,opts,cur)=>`<div class="seg">${opts.map(([v,l])=>`<button type="button" data-u="${path}" data-v="${v}" class="${v===cur?'on':''}">${esc(l)}</button>`).join('')}</div>`;
+function trend(cur,prev,invert,abs){
+  if(prev==null||!prev||cur==null)return '';
+  const d=abs?cur-prev:(cur-prev)/prev;if(!isFinite(d))return '';
+  const up=d>=0,good=up!==!!invert;
+  return `<span class="chip ${Math.abs(d)<1e-9?'neu':good?'good':'bad'}">${up?'↗':'↘'} ${abs?nf1.format(Math.abs(d))+' j':nf1.format(Math.abs(d)*100)+' %'}</span>`;
+}
+const kpi=(l,v,foot,sp)=>`<article class="kpi" ${sp?`style="--k:${sp.color}"`:''}><div class="h"><span class="l">${l}</span>${sp?spark(sp.vals,sp.color):''}</div><strong>${v}</strong><div class="f">${foot||''}</div></article>`;
+const stars=(v,n)=>v==null?'<span style="color:var(--faint)">Pas encore noté</span>':`<span class="stars" style="--p:${v/5*100}%">★★★★★</span> <b class="num">${nf1.format(v)}</b>${n?` <small style="color:var(--faint)">(${n})</small>`:''}`;
+const who=(id,name,sub)=>`<div class="who"><span class="av" style="background:${avColor(id)}">${esc(initials(name))}</span><span><b>${esc(name)}</b>${sub?`<small>${esc(sub)}</small>`:''}</span></div>`;
+function filterBar(){
+  const o=(v,l,c)=>`<option value="${v}" ${v===c?'selected':''}>${l}</option>`;
+  return `<section class="filters">
+    <label>PÉRIODE <select class="sel" id="f-period" data-f="period">${[['30','30 derniers jours'],['90','90 derniers jours'],['365','12 derniers mois'],['ytd','Année en cours'],['all','Tout l\'historique'],['custom','Dates personnalisées']].map(([v,l])=>o(v,l,F.period)).join('')}</select></label>
+    ${F.period==='custom'?`<label>DU <input type="date" class="inp" id="f-from" data-f="from" value="${esc(F.from)}"></label><label>AU <input type="date" class="inp" id="f-to" data-f="to" value="${esc(F.to)}"></label>`:''}
+    <label>FLUX <select class="sel" id="f-flow" data-f="flow">${o('all','Import et Export',F.flow)+o('Import','Import',F.flow)+o('Export','Export',F.flow)}</select></label>
+    <label>MODE <select class="sel" id="f-mode" data-f="mode">${o('all','Tous les modes',F.mode)+MODES.map(m=>o(m,m,F.mode)).join('')}</select></label>
+    <button class="btn ghost sm spacer" data-act="resetF">Réinitialiser</button></section>`;
+}
+const head=(eyebrow,title,sub,actions)=>`<section class="head"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1>${sub?`<p>${sub}</p>`:''}</div><div class="head-actions">${actions||''}</div></section>`;
+function banners(){
+  let s='';
+  if(store.err)s+=`<div class="note bad"><b>Attention.</b> ${esc(store.err)}</div>`;
+  if(hasDemo())s+=`<div class="note"><b>Données d'exemple.</b> Elles servent à découvrir l'application et se mélangent à vos saisies tant qu'elles sont présentes. <button class="btn sm" data-act="clearDemo">Retirer les exemples</button></div>`;
+  return s;
+}
+
+/* ---------- pages ---------- */
+const PAGES={
+  'tableau-de-bord':{t:'Tableau de bord',i:'<path d="M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z"/>'},
+  collaborateurs:{t:'Collaborateurs',i:'<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c.5-3.500 3-5.500 6.500-5.500s6 2 6.500 5.500M16 5a3.500 3.500 0 0 1 0 6.500M18 14.800c2 .7 3.200 2.400 3.500 5.200"/>',c:()=>emps().length},
+  clients:{t:'Clients',i:'<path d="M4 20V6l8-3 8 3v14M4 20h16M9 20v-5h6v5M9 9h.01M15 9h.01M9 12h.01M15 12h.01"/>',c:()=>clis().length},
+  operations:{t:'Opérations transport',i:'<path d="M3 8h13l-3-3M21 16H8l3 3"/>',c:()=>Object.keys(S.ops).length},
+  destinations:{t:'Destinations',i:'<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/>',c:()=>dests().length},
+  analyses:{t:'Analyses',i:'<path d="M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3"/>',sep:'ANALYSER'},
+  notations:{t:'Notations',i:'<path d="m12 3 2.700 5.600 6.100.800-4.500 4.300 1.100 6.100L12 16.900 6.600 19.800l1.100-6.100L3.200 9.400l6.100-.8Z"/>'},
+  import:{t:'Import de documents',i:'<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',sep:'OUTILS'}
+};
+const route=()=>{const h=location.hash.slice(1);return PAGES[h]?h:'tableau-de-bord'};
+function renderNav(){
+  const r=route();let s='<div class="nav-label">PILOTER</div>';
+  for(const [k,p] of Object.entries(PAGES)){
+    if(p.sep)s+=`<div class="nav-label">${p.sep}</div>`;
+    const c=p.c&&S.meta?p.c():0;
+    s+=`<a href="#${k}" class="${k===r?'on':''}"><svg viewBox="0 0 24 24">${p.i}</svg>${p.t}${c?`<em>${c}</em>`:''}</a>`;
+  }
+  $('#nav').innerHTML=s;
+  $('#gName').textContent=S.meta?.group||'Mon groupe';
+  $('#gMgr').textContent=S.meta?.manager?S.meta.manager+' · Manager':'Espace manager';
+  $('#gBadge').textContent=(S.meta?.group||'·').trim()[0].toUpperCase();
+  $('#crumb').innerHTML=`${esc(S.meta?.group||'transitIQ')} / <b>${PAGES[r].t}</b>`;
+  $('#railFoot').innerHTML='<b>Espace privé.</b> Données chiffrées et enregistrées sur cet appareil.<br><button class="btn sm" data-act="logout">Se déconnecter</button>';
+}
+function paintSync(){const el=$('#sync');const [c,t]=store.err?['err','Non enregistré']:store.saving?['saving','Enregistrement…']:['','Enregistré sur cet appareil'+(S.sync&&SY.status==='watching'?' · Excel synchronisé':'')];el.className='sync '+c;el.lastElementChild.textContent=t}
+function render(){
+  paintSync();renderNav();
+  const a=document.activeElement,id=a&&a.id,pos=a&&a.tagName==='INPUT'&&a.type==='search'?a.selectionStart:null;
+  const v=$('#view');
+  if(!cur){renderGate();v.innerHTML='';return}
+  $('#gate').hidden=true;
+  const r=route();
+  v.innerHTML=({'tableau-de-bord':pageDash,collaborateurs:pageEmps,clients:pageClients,operations:pageOps,destinations:pageDests,analyses:pageAnalyses,notations:pageReviews,import:pageImport})[r]();
+  if(id){const n=document.getElementById(id);if(n&&v.contains(n)){n.focus();if(pos!=null)try{n.setSelectionRange(pos,pos)}catch(e){}}}
+}
+function pageDash(){
+  const ops=fops(),a=agg(ops),pv=prevOps(),p=pv?agg(pv):null,g=U.dashG;
+  if(!Object.keys(S.ops).length)return head('Pilotage de la performance','Tableau de bord',`Bonjour${S.meta.manager?' '+esc(S.meta.manager.split(' ')[0]):''}, votre espace est prêt.`)+banners()+
+    `<div class="card"><div class="empty"><b>Aucune opération enregistrée</b>Commencez par créer vos collaborateurs et vos clients, puis saisissez ou importez vos opérations de transport.<br><a class="btn pri" href="#collaborateurs">Ajouter des collaborateurs</a> <a class="btn" href="#import">Importer un fichier Excel</a> <button class="btn" data-act="loadDemo">Charger des exemples</button></div></div>`;
+  const keys=pSeq(ops,g,g==='w'?26:g==='m'?24:0),bp=groupBy(ops,o=>pKey(o.date,g));
+  const ser=k=>keys.map(x=>metricOf(agg(bp.get(x)||[]),k));
+  const imp=ops.filter(o=>o.flow==='Import'),ai=agg(imp),ae=agg(ops.filter(o=>o.flow==='Export'));
+  const es=empStats(ops).sort((x,y)=>y.vol-x.vol),cs=cliStats(ops).filter(c=>c.n).sort((x,y)=>y.rev-x.rev);
+  const top3=a.rev?cs.slice(0,3).reduce((s,c)=>s+c.rev,0)/a.rev:0;
+  const vs=p?'vs période précédente':'';
+  const tg=+S.meta.target||0,cy=today().slice(0,4),ytd=agg(Object.values(S.ops).filter(o=>o.date.slice(0,4)===cy)).rev,pace=Math.min(1,((D(today())-D(cy+'-01-01'))/864e5+1)/365),gap=ytd-tg*pace;
+  const goal=tg?`<article class="card"><div class="card-b goal"><div><small>Objectif de CA ${cy}</small><strong class="num">${fm(ytd)}</strong><small>sur ${fm(tg)}</small></div>
+    <div><div class="goal-bar" data-tip="${esc('Réalisé : '+pct(ytd/tg)+'\nAttendu à ce jour : '+pct(pace))}"><i style="width:${Math.min(100,ytd/tg*100)}%"></i><u style="left:${pace*100}%"></u></div><div class="goal-leg"><span>${pct(ytd/tg)} réalisé</span><span>Repère : ${pct(pace)} attendu à ce jour</span></div></div>
+    <span class="chip ${gap>=0?'good':'bad'}" style="font-size:13px;padding:4px 12px">${gap>=0?'En avance de ':'En retard de '}${fm(Math.abs(gap))}</span></div></article>`:'';
+  const mk=pSeq(ops,'m',12),bpm=groupBy(ops,o=>pKey(o.date,'m')),sp=(k,c)=>({color:c,vals:mk.map(x=>{const g2=agg(bpm.get(x)||[]);return k==='t'?(g2.tAvg||0):metricOf(g2,k)})});
+  const ds=destStats(ops).filter(x=>x.tn).sort((x,y)=>(y.delta??-99)-(x.delta??-99)).slice(0,6),rated=es.filter(x=>x.rating).sort((x,y)=>y.rating.avg-x.rating.avg);
+  return head('Pilotage de la performance','Tableau de bord',`Bonjour${S.meta.manager?' '+esc(S.meta.manager.split(' ')[0]):''}, voici l'activité de ${esc(S.meta.group)}.`,`<button class="btn" data-act="settings">${tg?'Modifier l\'objectif':'Définir un objectif annuel'}</button><button class="btn" data-act="addOp">Nouvelle opération</button>`)+banners()+filterBar()+goal+
+  `<section class="kpis">
+    ${kpi("Chiffre d'affaires",fm(a.rev),trend(a.rev,p?.rev)+vs,sp('rev',PAL[0]))}
+    ${kpi('Volume transporté',f1(a.vol)+` <small>${esc(unit())}</small>`,trend(a.vol,p?.vol)+vs,sp('vol',PAL[2]))}
+    ${kpi('Opérations traitées',fn(a.n),trend(a.n,p?.n)+vs,sp('n',PAL[3]))}
+    ${kpi('Coûts de transport',fm(a.cost),trend(a.cost,p?.cost,true)+vs,sp('cost',PAL[1]))}
+    ${kpi('Marge brute',fm(a.margin),`<span class="chip neu">${pct(a.rev?a.margin/a.rev:NaN)} du CA</span>`+trend(a.margin,p?.margin),sp('margin','#12784a'))}
+    ${kpi('Transit moyen',fd(a.tAvg),`Import ${fd(a.tImp)} · Export ${fd(a.tExp)}`,sp('t',PAL[5]))}
+  </section>
+  <section class="grid g-2-1">
+    <article class="card"><div class="card-h"><div><h3>Chiffre d'affaires et coûts</h3><p>Évolution sur la période filtrée</p></div>${seg('dashG',[['w','Semaine'],['m','Mois'],['y','Année']],g)}</div>
+      <div class="card-b">${lineChart({labels:keys.map(k=>pLabel(k,g)),series:[{name:"Chiffre d'affaires",color:PAL[0],values:ser('rev')},{name:'Coûts de transport',color:PAL[1],values:ser('cost')}],fmt:fm})}</div></article>
+    <article class="card"><div class="card-h"><div><h3>Import et Export</h3><p>Répartition des opérations</p></div></div>
+      <div class="card-b"><div class="donut">${donut(ai.n,ae.n,fn(a.n),'opérations')}<div class="donut-l">
+        <div><i class="sw" style="background:var(--imp)"></i><span>Import</span><b class="num">${fn(ai.n)} · ${pct(a.n?ai.n/a.n:NaN)}</b><small>${fm(ai.rev)} de CA · ${fd(ai.tImp)}</small></div>
+        <div><i class="sw" style="background:var(--exp)"></i><span>Export</span><b class="num">${fn(ae.n)} · ${pct(a.n?ae.n/a.n:NaN)}</b><small>${fm(ae.rev)} de CA · ${fd(ae.tExp)}</small></div></div></div></div></article>
+  </section>
+  <section class="grid g-2">
+    <article class="card"><div class="card-h"><div><h3>Volume par collaborateur</h3><p>Comparé à la moyenne du groupe, en ${esc(unit())}</p></div><a class="btn ghost sm" href="#collaborateurs">Voir l'équipe</a></div>
+      <div class="card-b">${hbars(es.slice(0,8).map(x=>({label:x.e.name,sub:x.n+' opérations',value:x.vol})),v=>f1(v),es.length?mean(es.map(x=>x.vol)):null,'Moyenne par collaborateur')}</div></article>
+    <article class="card"><div class="card-h"><div><h3>Chiffre d'affaires par client</h3><p>${cs.length>=3?`Les 3 premiers clients pèsent ${pct(top3)} du CA`:'Classement des clients'}</p></div><a class="btn ghost sm" href="#clients">Voir les clients</a></div>
+      <div class="card-b">${hbars(cs.slice(0,8).map(x=>({label:x.c.name,sub:empName(x.c.employeeId),value:x.rev,color:PAL[2]})),fm,cs.length?mean(cs.map(x=>x.rev)):null,'CA moyen par client actif')}</div></article>
+  </section>
+  <section class="grid g-2">
+    <article class="card"><div class="card-h"><div><h3>Transit réel face au transit de base</h3><p>Par destination, sur la période filtrée</p></div><a class="btn ghost sm" href="#destinations">Gérer les destinations</a></div>
+      <div class="card-b tw">${ds.length?`<table><thead><tr><th>Destination</th><th class="r">Base</th><th class="r">Réel moyen</th><th>Écart</th><th class="r">Dans les délais</th></tr></thead><tbody>${ds.map(x=>`<tr><td><b style="font-weight:500">${esc(x.d.name)}</b></td><td class="r">${hasBase(x.d)?fd(+x.d.base):'–'}</td><td class="r">${fd(x.avg)}</td><td>${deltaChip(x.delta)}</td><td class="r">${x.onTime==null?'–':pct(x.onTime)}</td></tr>`).join('')}</tbody></table>`:`<div class="empty"><b>Aucune destination suivie</b>Créez vos destinations avec leur transit time de base, puis rattachez-y vos opérations.<br><button class="btn" data-act="addDest">Ajouter une destination</button></div>`}</div></article>
+    <article class="card"><div class="card-h"><div><h3>Notes de l'équipe</h3><p>Moyenne des notations sur 5</p></div><a class="btn ghost sm" href="#notations">Voir les notations</a></div>
+      <div class="card-b">${rated.length?hbars(rated.map(x=>({label:x.e.name,sub:x.rating.n+' notation'+(x.rating.n>1?'s':''),value:x.rating.avg,max:5,color:'#e0a100'})),v=>nf1.format(v)+' / 5'):`<div class="empty"><b>Aucune notation</b>Notez vos collaborateurs pour suivre leur progression.<br><a class="btn" href="#notations">Ouvrir les notations</a></div>`}</div></article>
+  </section>`;
+}
+function pageEmps(){
+  const ops=fops(),st=empStats(ops),m=U.cmp;
+  const val=x=>m==='vol'?x.vol:m==='n'?x.n:m==='rev'?x.rev:x.clients;
+  const fmtv=v=>m==='rev'?fm(v):m==='vol'?f1(v)+' '+unit():f1(v);
+  const avg=k=>st.length?mean(st.map(k)):0,av=avg(x=>x.vol);
+  const acts=(emps().length?`<button class="btn" data-act="wipeEmp">Tout supprimer</button>`:'')+`<button class="btn pri" data-act="addEmp">Ajouter un collaborateur</button>`;
+  if(!st.length)return head('Équipe','Collaborateurs','Créez les profils de votre équipe pour suivre leur activité.',acts)+banners()+`<div class="card"><div class="empty"><b>Aucun collaborateur</b>Ajoutez un premier profil pour commencer.<br><button class="btn pri" data-act="addEmp">Ajouter un collaborateur</button></div></div>`;
+  return head('Équipe','Collaborateurs','Volume de travail, portefeuille clients et notation de chaque profil.',acts)+banners()+filterBar()+
+  `<section class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
+    ${kpi('Effectif',fn(st.length),'profils actifs')}
+    ${kpi('Volume moyen',f1(av)+` <small>${esc(unit())}</small>`,'par collaborateur')}
+    ${kpi('Opérations moyennes',f1(avg(x=>x.n)),'par collaborateur')}
+    ${kpi('Clients moyens',f1(avg(x=>x.clients)),'par collaborateur')}
+    ${kpi('CA moyen',fm(avg(x=>x.rev)),'par collaborateur')}
+  </section>
+  <article class="card"><div class="card-h"><div><h3>Comparaison du volume de travail</h3><p>Chaque collaborateur face à la moyenne du groupe</p></div>${seg('cmp',[['vol','Volume'],['n','Opérations'],['rev','CA'],['cli','Clients']],m)}</div>
+    <div class="card-b">${hbars([...st].sort((x,y)=>val(y)-val(x)).map(x=>({label:x.e.name,sub:x.e.role,value:val(x)})),fmtv,mean(st.map(val)),'Moyenne du groupe')}</div></article>
+  <article class="card"><div class="card-h"><div><h3>Profils</h3><p>${st.length} collaborateur${st.length>1?'s':''} · cliquez sur un nom pour ouvrir sa fiche</p></div></div><div class="card-b tw"><table>
+    <thead><tr><th>Collaborateur</th><th class="r">Clients</th><th class="r">Opérations</th><th class="r">Volume (${esc(unit())})</th><th>Écart à la moyenne</th><th class="r">CA</th><th>Note</th><th></th></tr></thead><tbody>
+    ${st.sort((x,y)=>y.vol-x.vol).map(x=>{const d=av?(x.vol-av)/av:0;return `<tr><td><button class="rowlink" data-act="viewEmp" data-id="${x.e.id}" title="Voir la fiche">${who(x.e.id,x.e.name,x.e.role)}</button></td><td class="r">${x.clients}</td><td class="r">${fn(x.n)}</td><td class="r">${f1(x.vol)}</td><td>${av?`<span class="chip ${d>=0?'good':'bad'}">${d>=0?'+':'−'}${nf1.format(Math.abs(d)*100)} %</span>`:'–'}</td><td class="r">${fm(x.rev)}</td><td>${stars(x.rating?.avg,x.rating?.n)}</td>
+    <td class="r"><button class="icon-btn" data-act="addReview" data-id="${x.e.id}" title="Noter">${IC.star}</button><button class="icon-btn" data-act="editEmp" data-id="${x.e.id}" title="Modifier">${IC.edit}</button><button class="icon-btn del" data-act="delEmp" data-id="${x.e.id}" title="Supprimer">${IC.del}</button></td></tr>`}).join('')}
+    </tbody></table></div></article>`;
+}
+function pageClients(){
+  const ops=fops(),st=cliStats(ops),tot=agg(ops),act=st.filter(x=>x.n);
+  const acts=(clis().length?`<button class="btn" data-act="wipeCli">Tout supprimer</button>`:'')+`<button class="btn pri" data-act="addCli">Ajouter un client</button>`;
+  if(!st.length)return head('Portefeuille','Clients','Enregistrez vos clients et rattachez-les à un collaborateur.',acts)+banners()+`<div class="card"><div class="empty"><b>Aucun client</b>Ajoutez un client ou importez votre liste depuis Excel.<br><button class="btn pri" data-act="addCli">Ajouter un client</button> <a class="btn" href="#import">Importer</a></div></div>`;
+  const srt=[...st].sort((x,y)=>y.rev-x.rev),top3=tot.rev?srt.slice(0,3).reduce((s,c)=>s+c.rev,0)/tot.rev:NaN;
+  return head('Portefeuille','Clients','Chiffre d\'affaires, coûts et rentabilité par client.',acts)+banners()+filterBar()+
+  `<section class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
+    ${kpi('Clients',fn(st.length),act.length+' actifs sur la période')}
+    ${kpi('CA moyen par client',fm(act.length?tot.rev/act.length:0),'clients actifs')}
+    ${kpi('Coût moyen par client',fm(act.length?tot.cost/act.length:0),'clients actifs')}
+    ${kpi('Marge moyenne',pct(tot.rev?tot.margin/tot.rev:NaN),'sur le CA total')}
+    ${kpi('Poids du top 3',pct(top3),'du CA de la période')}
+  </section>
+  <article class="card"><div class="card-h"><div><h3>Tous les clients</h3><p>Classés par chiffre d'affaires · cliquez sur un nom pour ouvrir sa fiche</p></div></div><div class="card-b tw"><table>
+    <thead><tr><th>Client</th><th>Responsable</th><th class="r">Opérations</th><th class="r">Volume</th><th class="r">CA</th><th class="r">Coûts</th><th class="r">Marge</th><th>Part du CA</th><th></th></tr></thead><tbody>
+    ${srt.map(x=>{const sh=tot.rev?x.rev/tot.rev:0;return `<tr><td><button class="rowlink" data-act="viewCli" data-id="${x.c.id}" title="Voir la fiche">${who(x.c.id,x.c.name,[x.c.sector,x.c.country].filter(Boolean).join(' · '))}</button></td><td>${esc(x.c.employeeId?empName(x.c.employeeId):'Non attribué')}</td><td class="r">${fn(x.n)}</td><td class="r">${f1(x.vol)}</td><td class="r"><b>${fm(x.rev)}</b></td><td class="r">${fm(x.cost)}</td><td class="r">${x.rev?`<span class="chip ${x.margin>=0?'good':'bad'}">${pct(x.margin/x.rev)}</span>`:'–'}</td><td><span class="share"><i style="width:${sh*100}%"></i></span><span class="num">${pct(sh)}</span></td>
+    <td class="r"><button class="icon-btn" data-act="editCli" data-id="${x.c.id}" title="Modifier">${IC.edit}</button><button class="icon-btn del" data-act="delCli" data-id="${x.c.id}" title="Supprimer">${IC.del}</button></td></tr>`}).join('')}
+    </tbody><tfoot><tr><td>Total</td><td></td><td class="r">${fn(tot.n)}</td><td class="r">${f1(tot.vol)}</td><td class="r">${fm(tot.rev)}</td><td class="r">${fm(tot.cost)}</td><td class="r">${pct(tot.rev?tot.margin/tot.rev:NaN)}</td><td></td><td></td></tr></tfoot></table></div></article>`;
+}
+function pageOps(){
+  const q=U.O.q.trim().toLowerCase();
+  let ops=fops().sort((a,b)=>b.date.localeCompare(a.date)||String(b.ref).localeCompare(String(a.ref)));
+  if(q)ops=ops.filter(o=>[o.ref,cliName(o.clientId),empName(o.employeeId),o.mode,o.flow,destName(o.destinationId)].join(' ').toLowerCase().includes(q));
+  const a=agg(ops),shown=ops.slice(0,U.O.limit);
+  for(const id of [...U.sel])if(!S.ops[id])U.sel.delete(id);
+  U.O.ids=ops.map(o=>o.id);
+  const allSel=shown.length>0&&shown.every(o=>U.sel.has(o.id)),
+  selBar=U.sel.size?`<div class="note" style="background:var(--imp-soft);border-color:#c9d7f7;color:#1f3a86"><b>${fn(U.sel.size)} sélectionnée${U.sel.size>1?'s':''}</b>${ops.length>U.sel.size?`<button class="btn sm ghost" data-act="selAllFiltered" style="margin-left:0">Sélectionner les ${fn(ops.length)}</button>`:''}<button class="btn sm" data-act="bulkEdit">Modifier la sélection</button><button class="btn sm danger" data-act="bulkDel" style="margin-left:0">Supprimer la sélection</button><button class="btn sm ghost" data-act="selClear" style="margin-left:0">Désélectionner</button></div>`:'';
+  const acts=(Object.keys(S.ops).length?`<button class="btn" data-act="wipeOps">Tout supprimer</button>`:'')+`<a class="btn" href="#import">Importer un fichier</a><button class="btn pri" data-act="addOp">Nouvelle opération</button>`;
+  return head('Registre','Opérations transport','Chaque dossier alimente automatiquement les tableaux de bord et les analyses.',acts)+banners()+filterBar()+
+  `${selBar}<article class="card"><div class="card-h"><div><h3>${fn(a.n)} opération${a.n>1?'s':''}</h3><p>${fm(a.rev)} de CA · ${fm(a.cost)} de coûts · ${f1(a.vol)} ${esc(unit())}</p></div><input type="search" class="inp" id="opq" placeholder="Rechercher une référence, un client…" value="${esc(U.O.q)}" style="width:min(280px,100%)"></div>
+  <div class="card-b tw">${shown.length?`<table><thead><tr><th style="width:34px"><input type="checkbox" data-selall="1" ${allSel?'checked':''} aria-label="Tout sélectionner"></th><th>Date</th><th>Référence</th><th>Client</th><th>Collaborateur</th><th>Flux</th><th>Mode</th><th>Destination</th><th class="r">Volume</th><th class="r">CA</th><th class="r">Coût</th><th class="r">Transit</th><th>vs base</th><th></th></tr></thead><tbody>
+    ${shown.map(o=>`<tr><td><input type="checkbox" data-sel="${o.id}" ${U.sel.has(o.id)?'checked':''} aria-label="Sélectionner"></td><td class="num">${frDate(o.date)}</td><td class="mono">${esc(o.ref||'–')}${o._ed?' <span class="chip neu" title="Modifiée dans l\'application : l\'Excel n\'écrase pas cette ligne">modifiée</span>':''}</td><td><b style="font-weight:500">${esc(cliName(o.clientId))}</b></td><td>${esc(empName(o.employeeId))}</td><td><span class="pill ${o.flow==='Import'?'imp':'exp'}">${o.flow}</span></td><td>${esc(o.mode||'–')}</td><td>${esc(destName(o.destinationId))}</td><td class="r">${f1(o.volume)}</td><td class="r">${fm(o.revenue)}</td><td class="r">${fm(o.cost)}</td><td class="r">${o.transit==null?'–':fd(o.transit)}</td><td>${deltaChip(o.transit!=null&&hasBase(S.destinations[o.destinationId])?o.transit-S.destinations[o.destinationId].base:null)}</td>
+    <td class="r"><button class="icon-btn" data-act="editOp" data-id="${o.id}" title="Modifier">${IC.edit}</button><button class="icon-btn del" data-act="delOp" data-id="${o.id}" title="Supprimer">${IC.del}</button></td></tr>`).join('')}
+    </tbody></table>${ops.length>shown.length?`<div style="text-align:center;padding-top:14px"><button class="btn" data-act="moreOps">Afficher 60 opérations de plus (${ops.length-shown.length} restantes)</button></div>`:''}`:noData(q?'Aucun résultat pour cette recherche':'Aucune opération sur cette période')}</div></article>`;
+}
+function pageDests(){
+  const ops=fops(),st=destStats(ops),acts=(dests().length?`<button class="btn" data-act="wipeDest">Tout supprimer</button>`:'')+`<button class="btn pri" data-act="addDest">Ajouter une destination</button>`;
+  if(!st.length)return head('Référentiel','Destinations','Enregistrez chaque destination avec son transit time de base pour mesurer vos délais réels.',acts)+banners()+`<div class="card"><div class="empty"><b>Aucune destination</b>Ajoutez une destination et indiquez son transit time de base en jours.<br><button class="btn pri" data-act="addDest">Ajouter une destination</button></div></div>`;
+  const wb=st.filter(x=>hasBase(x.d)),m=st.filter(x=>x.delta!=null),tn=m.reduce((s,x)=>s+x.tn,0);
+  const onT=tn?m.reduce((s,x)=>s+x.onTime*x.tn,0)/tn:NaN,dl=tn?m.reduce((s,x)=>s+x.delta*x.tn,0)/tn:null;
+  return head('Référentiel','Destinations','Un transit time de base par destination, comparé au délai réel de vos opérations.',acts)+banners()+filterBar()+
+  `<section class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
+    ${kpi('Destinations',fn(st.length),wb.length+' avec un transit de base')}
+    ${kpi('Transit de base moyen',wb.length?fd(mean(wb.map(x=>+x.d.base))):'–','toutes destinations')}
+    ${kpi('Écart moyen au transit de base',dl==null?'–':(dl>0?'+':dl<0?'−':'')+nf1.format(Math.abs(dl))+' j',tn+' dossiers mesurés')}
+    ${kpi('Dossiers dans les délais',pct(onT),'transit réel inférieur ou égal à la base')}
+  </section>
+  <article class="card"><div class="card-h"><div><h3>Toutes les destinations</h3><p>Modifiez le transit de base à tout moment : les écarts se recalculent aussitôt</p></div></div><div class="card-b tw"><table>
+    <thead><tr><th>Destination</th><th>Mode habituel</th><th class="r">Transit de base</th><th class="r">Réel moyen</th><th>Écart</th><th class="r">Dans les délais</th><th class="r">Opérations</th><th></th></tr></thead><tbody>
+    ${st.map(x=>`<tr><td>${who(x.d.id,x.d.name,x.d.country)}</td><td>${esc(x.d.mode||'Tous modes')}</td><td class="r">${hasBase(x.d)?`<b>${fd(+x.d.base)}</b>`:`<button class="btn sm" data-act="editDest" data-id="${x.d.id}">À renseigner</button>`}</td><td class="r">${fd(x.avg)}</td><td>${deltaChip(x.delta)}</td><td class="r">${x.onTime==null?'–':pct(x.onTime)}</td><td class="r">${fn(x.n)}</td>
+    <td class="r"><button class="icon-btn" data-act="editDest" data-id="${x.d.id}" title="Modifier">${IC.edit}</button><button class="icon-btn del" data-act="delDest" data-id="${x.d.id}" title="Supprimer">${IC.del}</button></td></tr>`).join('')}
+    </tbody></table></div></article>
+  <article class="card"><div class="card-h"><div><h3>Transit réel par destination</h3><p>La barre montre le délai réel moyen en jours</p></div></div><div class="card-b">${hbars(st.filter(x=>x.avg!=null).sort((x,y)=>y.avg-x.avg).map(x=>({label:x.d.name,sub:hasBase(x.d)?'Base '+nf1.format(x.d.base)+' j':'Base à renseigner',value:x.avg,color:x.delta>0?'var(--bad)':'var(--c3)'})),fd)}</div></article>`;
+}
+function pageAnalyses(){
+  const A=U.A,ops=fops();
+  const tabs=seg('A.tab',[['seg','Segmentation'],['years','Comparaison annuelle'],['cost','Coûts de transport'],['transit','Transit time'],['avg','Moyennes']],A.tab);
+  if(A.tab==='years')return head('Analyses','Analyses détaillées','Segmentez votre activité par période, par collaborateur et par client.',tabs)+banners()+filterBar()+anYears();
+  const body=({seg:anSeg,cost:anCost,transit:anTransit,avg:anAvg})[A.tab](ops);
+  return head('Analyses','Analyses détaillées','Segmentez votre activité par période, par collaborateur et par client.',tabs)+banners()+filterBar()+(ops.length?body:`<div class="card">${noData()}</div>`);
+}
+function anSeg(ops){
+  const A=U.A,g=A.g,m=A.metric;
+  const keys=pSeq(ops,g,g==='y'?0:12),lab=keys.map(k=>pLabel(k,g));
+  const dimKey=o=>A.dim==='emp'?(o.employeeId||''):A.dim==='cli'?(o.clientId||''):'g';
+  const dimName=k=>A.dim==='emp'?empName(k):A.dim==='cli'?cliName(k):S.meta.group;
+  const inWin=ops.filter(o=>keys.includes(pKey(o.date,g)));
+  const rows=[...groupBy(inWin,dimKey)].map(([k,list])=>{const bp=groupBy(list,o=>pKey(o.date,g));const vals=keys.map(x=>metricOf(agg(bp.get(x)||[]),m));return {k,name:dimName(k),vals,total:vals.reduce((s,v)=>s+v,0)}}).sort((a,b)=>b.total-a.total);
+  const top=rows.slice(0,5),rest=rows.slice(5);
+  const series=top.map((r,i)=>({name:r.name,color:PAL[i],values:r.vals}));
+  if(rest.length)series.push({name:'Autres ('+rest.length+')',color:OTHER,values:keys.map((_,i)=>rest.reduce((s,r)=>s+r.vals[i],0))});
+  const colTot=keys.map((_,i)=>rows.reduce((s,r)=>s+r.vals[i],0)),grand=colTot.reduce((s,v)=>s+v,0);
+  const f=v=>m==='vol'?f1(v):fn(v);
+  const gname=g==='w'?'semaine':g==='m'?'mois':'année';
+  return `<article class="card"><div class="card-h"><div><h3>${METRICS[m]} par ${gname}</h3><p>${A.dim==='grp'?'Ensemble du groupe':A.dim==='emp'?'Réparti par collaborateur':'Réparti par client'}${m==='vol'?' · en '+esc(unit()):m==='n'?'':' · en '+sym()}</p></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${seg('A.metric',[['rev','CA'],['vol','Volume'],['n','Opérations'],['cost','Coûts']],m)}${seg('A.g',[['w','Semaine'],['m','Mois'],['y','Année']],g)}${seg('A.dim',[['grp','Groupe'],['emp','Collaborateurs'],['cli','Clients']],A.dim)}</div></div>
+    <div class="card-b">${colChart({labels:lab,series,fmt:v=>fmtMetric(m,v)})}</div></article>
+  <article class="card"><div class="card-h"><div><h3>Tableau détaillé</h3><p>${g==='y'?'Toutes les années':'Les 12 dernières périodes'} de la sélection, avec total et moyenne par ${gname}</p></div></div><div class="card-b tw"><table>
+    <thead><tr><th>${A.dim==='emp'?'Collaborateur':A.dim==='cli'?'Client':'Groupe'}</th>${lab.map(l=>`<th class="r">${esc(l)}</th>`).join('')}<th class="r">Total</th><th class="r">Moyenne</th><th class="r">Part</th></tr></thead>
+    <tbody>${rows.map(r=>`<tr><td><b style="font-weight:500">${esc(r.name)}</b></td>${r.vals.map(v=>`<td class="r">${v?f(v):'<span style="color:var(--faint)">–</span>'}</td>`).join('')}<td class="r"><b>${f(r.total)}</b></td><td class="r">${f(r.total/keys.length)}</td><td class="r">${pct(grand?r.total/grand:NaN)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Total du groupe</td>${colTot.map(v=>`<td class="r">${f(v)}</td>`).join('')}<td class="r">${f(grand)}</td><td class="r">${f(grand/(keys.length||1))}</td><td class="r">100 %</td></tr></tfoot></table></div></article>`;
+}
+function anYears(){
+  const m=U.A.ym,ML={...METRICS,margin:'Marge brute'};
+  const all=Object.values(S.ops).filter(o=>(F.flow==='all'||o.flow===F.flow)&&(F.mode==='all'||o.mode===F.mode));
+  if(!all.length)return `<div class="card">${noData('Aucune opération à comparer')}</div>`;
+  const by=groupBy(all,o=>o.date.slice(0,4)),years=[...by.keys()].sort(),ya=years.map(y=>agg(by.get(y)));
+  const shown=years.slice(-6),t=today(),cy=t.slice(0,4),cm=+t.slice(5,7);
+  const grid=shown.map(y=>{const bm=groupBy(by.get(y),o=>+o.date.slice(5,7));return MONTHS.map((_,k)=>y>cy||(y===cy&&k+1>cm)?null:metricOf(agg(bm.get(k+1)||[]),m))});
+  const series=shown.map((y,i)=>({name:y,color:PAL[i],values:grid[i]}));
+  const f=v=>v==null?'<span style="color:var(--faint)">–</span>':m==='vol'?f1(v):fn(v);
+  const tr=(i,k,inv)=>i?(trend(metricOf(ya[i],k),metricOf(ya[i-1],k),inv)||'–'):'<span style="color:var(--faint)">–</span>';
+  return `<div class="info">Cet onglet compare tout votre historique, année par année. Le filtre de période ne s'applique pas ici ; les filtres Flux et Mode restent actifs.${years.includes(cy)?' L\'année '+cy+' est en cours : ses totaux sont partiels.':''}</div>
+  <article class="card"><div class="card-h"><div><h3>${ML[m]} mois par mois, une courbe par année</h3><p>${years.length} année${years.length>1?'s':''} d'historique${years.length>6?' · les 6 plus récentes sont tracées':''}</p></div>${seg('A.ym',[['rev','CA'],['vol','Volume'],['n','Opérations'],['cost','Coûts'],['margin','Marge']],m)}</div>
+    <div class="card-b">${lineChart({labels:MONTHS,series,fmt:v=>fmtMetric(m,v),area:false,wide:true})}</div></article>
+  <article class="card"><div class="card-h"><div><h3>Bilan par année</h3><p>Chaque année comparée à la précédente</p></div></div><div class="card-b tw"><table>
+    <thead><tr><th>Année</th><th class="r">CA</th><th>Évol.</th><th class="r">Volume</th><th>Évol.</th><th class="r">Opérations</th><th>Évol.</th><th class="r">Coûts</th><th>Évol.</th><th class="r">Marge</th><th class="r">Taux</th><th class="r">Transit Import</th><th class="r">Transit Export</th></tr></thead><tbody>
+    ${years.map((y,i)=>{const a=ya[i];return `<tr><td><b>${y}</b>${y===cy?' <small style="color:var(--faint)">en cours</small>':''}</td><td class="r"><b>${fm(a.rev)}</b></td><td>${tr(i,'rev')}</td><td class="r">${f1(a.vol)}</td><td>${tr(i,'vol')}</td><td class="r">${fn(a.n)}</td><td>${tr(i,'n')}</td><td class="r">${fm(a.cost)}</td><td>${tr(i,'cost',true)}</td><td class="r">${fm(a.margin)}</td><td class="r">${pct(a.rev?a.margin/a.rev:NaN)}</td><td class="r">${fd(a.tImp)}</td><td class="r">${fd(a.tExp)}</td></tr>`}).reverse().join('')}
+    </tbody></table></div></article>
+  <article class="card"><div class="card-h"><div><h3>${ML[m]} : chaque mois, toutes les années</h3><p>Comparez le même mois d'une année sur l'autre${m==='vol'?' · en '+esc(unit()):m==='n'?'':' · en '+sym()}</p></div></div><div class="card-b tw"><table>
+    <thead><tr><th>Mois</th>${shown.map(y=>`<th class="r">${y}</th>`).join('')}${shown.length>1?`<th>${shown[shown.length-1]} vs ${shown[shown.length-2]}</th>`:''}</tr></thead><tbody>
+    ${MONTHS.map((mo,k)=>`<tr><td><b style="font-weight:500">${mo}</b></td>${grid.map(g=>`<td class="r">${f(g[k])}</td>`).join('')}${shown.length>1?`<td>${grid[grid.length-1][k]==null?'–':trend(grid[grid.length-1][k],grid[grid.length-2][k],m==='cost')||'–'}</td>`:''}</tr>`).join('')}
+    </tbody><tfoot><tr><td>Total</td>${grid.map(g=>`<td class="r">${f(g.reduce((s,v)=>s+(v||0),0))}</td>`).join('')}${shown.length>1?'<td></td>':''}</tr></tfoot></table></div></article>`;
+}
+function anCost(ops){
+  const a=agg(ops),bm=[...groupBy(ops,o=>o.mode||'Non précisé')].map(([k,l])=>({k,...agg(l)})).sort((x,y)=>y.cost-x.cost);
+  const cs=cliStats(ops).filter(x=>x.n).sort((x,y)=>y.cost-x.cost);
+  const keys=pSeq(ops,'m',24),bp=groupBy(ops,o=>pKey(o.date,'m'));
+  return `<section class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
+    ${kpi('Coût total',fm(a.cost),pct(a.rev?a.cost/a.rev:NaN)+' du CA')}
+    ${kpi('Coût moyen par opération',fm(a.n?a.cost/a.n:0),fn(a.n)+' opérations')}
+    ${kpi('Coût par '+esc(unit().replace(/s$/,'')),a.vol?nf1.format(a.cost/a.vol)+' '+sym():'–','coût unitaire moyen')}
+    ${kpi('Coût moyen par client',fm(cs.length?a.cost/cs.length:0),cs.length+' clients actifs')}
+  </section>
+  <section class="grid g-2">
+    <article class="card"><div class="card-h"><div><h3>Coûts par mode de transport</h3><p>Avec le coût unitaire de chaque mode</p></div></div><div class="card-b">${hbars(bm.map(x=>({label:x.k,sub:x.vol?nf1.format(x.cost/x.vol)+' '+sym()+' par unité · '+x.n+' op.':x.n+' op.',value:x.cost,color:PAL[1]})),fm)}</div></article>
+    <article class="card"><div class="card-h"><div><h3>Coûts mensuels</h3><p>Évolution des coûts de transport</p></div></div><div class="card-b">${lineChart({labels:keys.map(k=>pLabel(k,'m')),series:[{name:'Coûts de transport',color:PAL[1],values:keys.map(k=>agg(bp.get(k)||[]).cost)}],fmt:fm})}</div></article>
+  </section>
+  <article class="card"><div class="card-h"><div><h3>Coûts par client</h3><p>Coût total, coût moyen par opération et poids dans le CA du client</p></div></div><div class="card-b tw"><table>
+    <thead><tr><th>Client</th><th class="r">Opérations</th><th class="r">Coût total</th><th class="r">Coût moyen / opération</th><th class="r">Coût / unité</th><th class="r">Coût / CA</th></tr></thead><tbody>
+    ${cs.map(x=>`<tr><td><b style="font-weight:500">${esc(x.c.name)}</b></td><td class="r">${fn(x.n)}</td><td class="r"><b>${fm(x.cost)}</b></td><td class="r">${fm(x.cost/x.n)}</td><td class="r">${x.vol?nf1.format(x.cost/x.vol)+' '+sym():'–'}</td><td class="r">${x.rev?`<span class="chip ${x.cost/x.rev>.85?'bad':'neu'}">${pct(x.cost/x.rev)}</span>`:'–'}</td></tr>`).join('')}</tbody></table></div></article>`;
+}
+function anTransit(ops){
+  const t=ops.filter(o=>o.transit!=null),a=agg(t);
+  if(!t.length)return `<div class="card">${noData('Aucun transit time renseigné')}</div>`;
+  const keys=pSeq(t,'m',24),bi=groupBy(t.filter(o=>o.flow==='Import'),o=>pKey(o.date,'m')),be=groupBy(t.filter(o=>o.flow==='Export'),o=>pKey(o.date,'m'));
+  const carry=(m,k,prev)=>{const x=agg(m.get(k)||[]);return x.tAvg==null?prev:x.tAvg};
+  let pi=a.tImp||0,pe=a.tExp||0;const si=[],se=[];keys.forEach(k=>{pi=carry(bi,k,pi);pe=carry(be,k,pe);si.push(+pi.toFixed(1));se.push(+pe.toFixed(1))});
+  const bm=MODES.map(m=>{const l=t.filter(o=>o.mode===m);return {m,a:agg(l)}}).filter(x=>x.a.n);
+  const slow=cliStats(t).filter(x=>x.tn).sort((x,y)=>y.tAvg-x.tAvg).slice(0,8);
+  const mm=l=>l.length?[Math.min(...l),Math.max(...l)]:[null,null];
+  const ds=destStats(t).filter(x=>x.tn),dm=ds.filter(x=>x.delta!=null),dn=dm.reduce((s,x)=>s+x.tn,0);
+  const [imin,imax]=mm(t.filter(o=>o.flow==='Import').map(o=>o.transit)),[emin,emax]=mm(t.filter(o=>o.flow==='Export').map(o=>o.transit));
+  return `<section class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
+    ${kpi('Transit moyen Import',fd(a.tImp),imin==null?'':`de ${fd(imin)} à ${fd(imax)} · ${a.tin} dossiers`)}
+    ${kpi('Transit moyen Export',fd(a.tExp),emin==null?'':`de ${fd(emin)} à ${fd(emax)} · ${a.ten} dossiers`)}
+    ${kpi('Transit moyen global',fd(a.tAvg),a.tn+' dossiers mesurés')}
+    ${kpi('Écart Import / Export',a.tImp!=null&&a.tExp!=null?fd(Math.abs(a.tImp-a.tExp)):'–',a.tImp!=null&&a.tExp!=null?(a.tImp>a.tExp?'Import plus long':'Export plus long'):'')}
+    ${kpi('Dans les délais de base',dn?pct(dm.reduce((s,x)=>s+x.onTime*x.tn,0)/dn):'–',dn?dn+' dossiers avec destination':'Renseignez vos destinations')}
+  </section>
+  <section class="grid g-2-1">
+    <article class="card"><div class="card-h"><div><h3>Évolution mensuelle du transit time</h3><p>Durée moyenne en jours, Import et Export</p></div></div><div class="card-b">${lineChart({labels:keys.map(k=>pLabel(k,'m')),series:[{name:'Import',color:PAL[0],values:si},{name:'Export',color:PAL[1],values:se}],fmt:fd,axisFmt:v=>nf1.format(v)+' j'})}</div></article>
+    <article class="card"><div class="card-h"><div><h3>Par mode de transport</h3><p>Jours en moyenne</p></div></div><div class="card-b tw"><table><thead><tr><th>Mode</th><th class="r">Import</th><th class="r">Export</th><th class="r">Dossiers</th></tr></thead><tbody>
+      ${bm.map(x=>`<tr><td><b style="font-weight:500">${x.m}</b></td><td class="r">${fd(x.a.tImp)}</td><td class="r">${fd(x.a.tExp)}</td><td class="r">${x.a.tn}</td></tr>`).join('')}</tbody></table></div></article>
+  </section>
+  <article class="card"><div class="card-h"><div><h3>Transit réel face au transit de base, par destination</h3><p>Un écart positif signifie un délai plus long que votre référence</p></div><a class="btn ghost sm" href="#destinations">Gérer les destinations</a></div><div class="card-b tw">${ds.length?`<table><thead><tr><th>Destination</th><th class="r">Transit de base</th><th class="r">Réel moyen</th><th>Écart</th><th class="r">Dans les délais</th><th class="r">Dossiers</th></tr></thead><tbody>${ds.sort((x,y)=>(y.delta??-99)-(x.delta??-99)).map(x=>`<tr><td><b style="font-weight:500">${esc(x.d.name)}</b></td><td class="r">${hasBase(x.d)?fd(+x.d.base):'À renseigner'}</td><td class="r">${fd(x.avg)}</td><td>${deltaChip(x.delta)}</td><td class="r">${x.onTime==null?'–':pct(x.onTime)}</td><td class="r">${x.tn}</td></tr>`).join('')}</tbody></table>`:`<div class="empty"><b>Aucune opération rattachée à une destination</b>Créez vos destinations puis choisissez-en une dans chaque opération.<br><a class="btn" href="#destinations">Ouvrir les destinations</a></div>`}</div></article>
+  <article class="card"><div class="card-h"><div><h3>Clients aux délais les plus longs</h3><p>Transit moyen par client, comparé à la moyenne globale</p></div></div><div class="card-b">${hbars(slow.map(x=>({label:x.c.name,sub:x.tn+' dossiers',value:x.tAvg,color:PAL[3]})),fd,a.tAvg,'Transit moyen global')}</div></article>`;
+}
+function anAvg(ops){
+  const a=agg(ops),es=empStats(ops),cs=cliStats(ops).filter(x=>x.n);
+  const nm=pSeq(ops,'m').length||1,nw=pSeq(ops,'w').length||1,ny=pSeq(ops,'y').length||1,ne=es.length||1,nc=cs.length||1;
+  const rated=es.filter(x=>x.rating);
+  const blk=(t,p,rows)=>`<article class="card"><div class="card-h"><div><h3>${t}</h3><p>${p}</p></div></div><div class="card-b"><div class="stat-list" style="grid-template-columns:minmax(0,1fr)">${rows.map(([l,v])=>`<div><span>${l}</span><b>${v}</b></div>`).join('')}</div></div></article>`;
+  return `<section class="grid g-3">
+    ${blk('Par collaborateur',es.length+' profils',[['Volume de travail',f1(a.vol/ne)+' '+esc(unit())],['Opérations',f1(a.n/ne)],["Chiffre d'affaires",fm(a.rev/ne)],['Clients en portefeuille',f1(mean(es.map(x=>x.clients)))],['Note moyenne',rated.length?nf1.format(mean(rated.map(x=>x.rating.avg)))+' / 5':'–']])}
+    ${blk('Par client',cs.length+' clients actifs',[["Chiffre d'affaires",fm(a.rev/nc)],['Coût de transport',fm(a.cost/nc)],['Marge',fm(a.margin/nc)],['Volume',f1(a.vol/nc)+' '+esc(unit())],['Opérations',f1(a.n/nc)]])}
+    ${blk('Par opération',fn(a.n)+' dossiers',[["Chiffre d'affaires",fm(a.n?a.rev/a.n:0)],['Coût de transport',fm(a.n?a.cost/a.n:0)],['Marge',fm(a.n?a.margin/a.n:0)],['Volume',f1(a.n?a.vol/a.n:0)+' '+esc(unit())],['Transit time',fd(a.tAvg)]])}
+    ${blk('Par semaine',nw+' semaines couvertes',[["Chiffre d'affaires",fm(a.rev/nw)],['Volume',f1(a.vol/nw)+' '+esc(unit())],['Opérations',f1(a.n/nw)],['Coûts',fm(a.cost/nw)]])}
+    ${blk('Par mois',nm+' mois couverts',[["Chiffre d'affaires",fm(a.rev/nm)],['Volume',f1(a.vol/nm)+' '+esc(unit())],['Opérations',f1(a.n/nm)],['Coûts',fm(a.cost/nm)]])}
+    ${blk('Par année',ny+' année'+(ny>1?'s':'')+' couverte'+(ny>1?'s':''),[["Chiffre d'affaires",fm(a.rev/ny)],['Volume',f1(a.vol/ny)+' '+esc(unit())],['Opérations',f1(a.n/ny)],['Coûts',fm(a.cost/ny)]])}
+  </section>
+  <article class="card"><div class="card-h"><div><h3>Chaque collaborateur face à la moyenne</h3><p>Écart en pourcentage par rapport à la moyenne du groupe</p></div></div><div class="card-b tw"><table>
+    <thead><tr><th>Collaborateur</th><th class="r">Volume</th><th>Écart</th><th class="r">Opérations</th><th>Écart</th><th class="r">CA</th><th>Écart</th></tr></thead><tbody>
+    ${es.map(x=>{const d=(v,m)=>{if(!m)return '–';const e=(v-m)/m;return `<span class="chip ${e>=0?'good':'bad'}">${e>=0?'+':'−'}${nf1.format(Math.abs(e)*100)} %</span>`};return `<tr><td><b style="font-weight:500">${esc(x.e.name)}</b></td><td class="r">${f1(x.vol)}</td><td>${d(x.vol,a.vol/ne)}</td><td class="r">${fn(x.n)}</td><td>${d(x.n,a.n/ne)}</td><td class="r">${fm(x.rev)}</td><td>${d(x.rev,a.rev/ne)}</td></tr>`}).join('')}</tbody></table></div></article>`;
+}
+function pageReviews(){
+  const es=emps(),rv=Object.values(S.reviews).sort((a,b)=>b.date.localeCompare(a.date));
+  const acts=`<button class="btn pri" data-act="addReview" ${es.length?'':'disabled'}>Nouvelle notation</button>`;
+  if(!es.length)return head('Évaluation','Notations','Notez vos collaborateurs et gardez une trace de vos remarques.',acts)+banners()+`<div class="card"><div class="empty"><b>Aucun collaborateur à noter</b>Créez d'abord les profils de votre équipe.<br><a class="btn pri" href="#collaborateurs">Aller aux collaborateurs</a></div></div>`;
+  return head('Évaluation','Notations','Trois critères notés sur 5, une remarque libre, un historique par collaborateur.',acts)+banners()+
+  `<section class="grid g-4">${es.map(e=>{const r=rating(e.id),l=rv.filter(x=>x.employeeId===e.id);const c=k=>l.length?nf1.format(mean(l.map(x=>x[k]))):'–';
+    return `<article class="card"><div class="card-b" style="display:flex;flex-direction:column;gap:10px">${who(e.id,e.name,e.role)}<div>${stars(r?.avg,r?.n)}</div>
+    <div class="stat-list" style="grid-template-columns:minmax(0,1fr)"><div><span>Qualité du travail</span><b>${c('q')}</b></div><div><span>Respect des délais</span><b>${c('d')}</b></div><div><span>Relation client</span><b>${c('r')}</b></div></div>
+    <button class="btn sm" data-act="addReview" data-id="${e.id}">Noter</button></div></article>`}).join('')}</section>
+  <article class="card"><div class="card-h"><div><h3>Historique des notations</h3><p>${rv.length} notation${rv.length>1?'s':''} enregistrée${rv.length>1?'s':''}</p></div></div><div class="card-b">
+    ${rv.length?rv.map(x=>`<div class="review"><span class="av" style="background:${avColor(x.employeeId)}">${esc(initials(empName(x.employeeId)))}</span><div><b>${esc(empName(x.employeeId))}</b> <span style="color:var(--faint)">· ${frDate(x.date)}</span><div>${stars(x.score)}</div>
+      <div class="crit"><span>Qualité ${x.q}/5</span><span>Délais ${x.d}/5</span><span>Relation client ${x.r}/5</span></div>${x.remark?`<p>${esc(x.remark)}</p>`:''}</div><div><button class="icon-btn" data-act="editReview" data-id="${x.id}" title="Modifier">${IC.edit}</button><button class="icon-btn del" data-act="delReview" data-id="${x.id}" title="Supprimer">${IC.del}</button></div></div>`).join(''):noData('Aucune notation pour le moment')}
+  </div></article>`;
+}
+
+/* ---------- import ---------- */
+const IMPORT_FIELDS={
+  ops:[['date','Date',1,['date','jour','dateoperation']],['ref','Référence',0,['ref','reference','dossier','numero','n','bl','id']],['client','Client',1,['client','customer','societe','compte']],['employee','Collaborateur',0,['collaborateur','employe','agent','responsable','commercial','operateur','gestionnaire']],['flow','Flux (Import / Export)',0,['flux','sens','type','activite','importexport']],['mode','Mode de transport',0,['mode','transport','modetransport']],['volume','Volume',0,['volume','quantite','poids','tonnage','teu','colis','qte']],['revenue',"Chiffre d'affaires",0,['ca','chiffredaffaires','chiffreaffaires','revenu','vente','montant','facture']],['cost','Coût de transport',0,['cout','couts','couttransport','achat','cost','fret','charge']],['transit','Transit time (jours)',0,['transit','transittime','delai','duree','jours']],['destination','Destination',0,['destination','dest','pod','port','ville','paysdestination','portdedestination']],['departure','Date de départ',0,['depart','etd','datedepart','enlevement']],['arrival',"Date d'arrivée",0,['arrivee','eta','datearrivee','livraison']]],
+  clients:[['name','Nom du client',1,['client','nom','societe','raisonsociale','name']],['sector','Secteur',0,['secteur','activite','industrie']],['country','Pays',0,['pays','country']],['employee','Collaborateur responsable',0,['collaborateur','responsable','commercial','employe','gestionnaire']]],
+  destinations:[['name','Destination',1,['destination','dest','nom','ville','port','name']],['country','Pays',0,['pays','country']],['base','Transit time de base (jours)',0,['transit','transitdebase','base','delai','jours','transittime']]],
+  employees:[['name','Nom du collaborateur',1,['nom','collaborateur','employe','name','nomcomplet']],['role','Poste',0,['poste','fonction','role','service']]]
+};
+const TYPE_LABEL={ops:'Opérations transport',clients:'Clients',employees:'Collaborateurs',destinations:'Destinations'};
+const norm=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
+function autoMap(type,header){
+  const map={},used=new Set(),H=header.map(norm);
+  for(const [k,,,syn] of IMPORT_FIELDS[type]){
+    let i=H.findIndex((h,j)=>!used.has(j)&&syn.includes(h));
+    if(i<0)i=H.findIndex((h,j)=>!used.has(j)&&h&&syn.some(s=>s.length>2&&h.includes(s)));
+    if(i>=0){map[k]=i;used.add(i)}
+  }
+  return map;
+}
+function guessType(header){let best='ops',sc=-1;for(const t of ['ops','clients','employees']){const m=autoMap(t,header);const n=Object.keys(m).length/(t==='ops'?2:1)-(IMPORT_FIELDS[t].some(f=>f[2]&&m[f[0]]==null)?5:0);if(n>sc){sc=n;best=t}}return best}
+function parseCSV(text){const sep=(text.split('\n')[0].match(/;/g)||[]).length>=(text.split('\n')[0].match(/,/g)||[]).length?';':',';const rows=[];let row=[],cur='',q=false;for(let i=0;i<text.length;i++){const c=text[i];if(q){if(c==='"'){if(text[i+1]==='"'){cur+='"';i++}else q=false}else cur+=c}else if(c==='"')q=true;else if(c===sep){row.push(cur);cur=''}else if(c==='\n'){row.push(cur);rows.push(row);row=[];cur=''}else if(c!=='\r')cur+=c}if(cur||row.length){row.push(cur);rows.push(row)}return rows}
+function pnum(v){if(typeof v==='number')return v;let s=String(v??'').replace(/[\s  ]/g,'').replace(/[^0-9,.\-]/g,'');if(!s)return 0;const c=s.lastIndexOf(','),d=s.lastIndexOf('.');if(c>-1&&d>-1)s=c>d?s.replace(/\./g,'').replace(',','.'):s.replace(/,/g,'');else if(c>-1)s=s.replace(',','.');const n=parseFloat(s);return isFinite(n)?n:0}
+function pdate(v){
+  if(v==null||v==='')return '';
+  if(typeof v==='number'&&v>20000&&v<80000)return isoOf(new Date(Math.round((v-25569)*864e5)));
+  const s=String(v).trim();let m;
+  if(m=s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/))return m[1]+'-'+pad(m[2])+'-'+pad(m[3]);
+  if(m=s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/)){const y=m[3].length===2?'20'+m[3]:m[3];if(+m[2]>12&&+m[1]<=12)return y+'-'+pad(m[1])+'-'+pad(m[2]);return y+'-'+pad(m[2])+'-'+pad(m[1])}
+  if(/^\d{5}$/.test(s))return pdate(+s);
+  return '';
+}
+const pflow=v=>/^\s*e|exp/i.test(String(v))?'Export':'Import';
+function pmode(v){const s=norm(v);if(!s)return '';if(/mar|mer|sea|ocean|bateau|navire/.test(s))return 'Maritime';if(/aer|air|avion/.test(s))return 'Aérien';if(/rout|road|camion|truck|terrestre/.test(s))return 'Routier';if(/fer|rail|train/.test(s))return 'Ferroviaire';return ''}
+async function parseSheets(file){
+  const sheets={};
+  const buf=await file.arrayBuffer();
+  if(window.XLSX){const wb=XLSX.read(buf,{type:'array',raw:true});for(const n of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''}).filter(r=>r.some(c=>String(c).trim()!==''));if(rows.length>1)sheets[n]=rows}}
+  else if(/\.(csv|txt)$/i.test(file.name)){const rows=parseCSV(new TextDecoder().decode(buf)).filter(r=>r.some(c=>String(c).trim()!==''));if(rows.length>1)sheets['Données']=rows}
+  else throw new Error('Le lecteur Excel n\'a pas pu être chargé. Enregistrez votre fichier au format CSV puis réessayez.');
+  const names=Object.keys(sheets);if(!names.length)throw new Error('Aucune ligne exploitable dans ce fichier. Il faut une ligne d\'en-têtes puis au moins une ligne de données.');
+  return sheets;
+}
+async function readFile(file){const sheets=await parseSheets(file),names=Object.keys(sheets);I={file:file.name,sheets,sheet:names[0]};setSheet(names[0])}
+function setSheet(n){I.sheet=n;I.type=guessType(I.sheets[n][0]);I.map=autoMap(I.type,I.sheets[n][0])}
+function importRows(){
+  const rows=I.sheets[I.sheet].slice(1),m=I.map,get=(r,k)=>m[k]==null?'':r[m[k]];
+  const byE=new Map(emps().map(e=>[norm(e.name),e])),byC=new Map(clis().map(c=>[norm(c.name),c]));
+  const touched=new Set();let ok=0,skip=0,ne=0,nc=0;
+  const byD=new Map(dests().map(d=>[norm(d.name),d]));
+  const dst=name=>{const k=norm(name);if(!k)return '';if(!byD.has(k)){const d={id:uid(),name:String(name).trim(),country:'',mode:'',base:null};S.destinations[d.id]=d;byD.set(k,d);touched.add('destinations')}return byD.get(k).id};
+  const emp=name=>{const k=norm(name);if(!k)return '';if(!byE.has(k)){const e={id:uid(),name:String(name).trim(),role:''};S.employees[e.id]=e;byE.set(k,e);ne++;touched.add('employees')}return byE.get(k).id};
+  const cli=(name,eid)=>{const k=norm(name);if(!k)return '';if(!byC.has(k)){const c={id:uid(),name:String(name).trim(),sector:'',country:'',employeeId:eid||''};S.clients[c.id]=c;byC.set(k,c);nc++;touched.add('clients')}return byC.get(k).id};
+  if(I.type==='employees'){for(const r of rows){const n=String(get(r,'name')).trim();if(!n||byE.has(norm(n))){skip++;continue}const id=emp(n);S.employees[id].role=String(get(r,'role')).trim();ok++}}
+  else if(I.type==='destinations'){for(const r of rows){const n=String(get(r,'name')).trim();if(!n||byD.has(norm(n))){skip++;continue}const id=dst(n),b=get(r,'base');Object.assign(S.destinations[id],{country:String(get(r,'country')).trim(),base:b===''||b==null?null:pnum(b)});ok++}}
+  else if(I.type==='clients'){for(const r of rows){const n=String(get(r,'name')).trim();if(!n||byC.has(norm(n))){skip++;continue}const eid=emp(get(r,'employee'));const id=cli(n,eid);Object.assign(S.clients[id],{sector:String(get(r,'sector')).trim(),country:String(get(r,'country')).trim()});ok++}}
+  else{const counts=bucketCounts();
+    for(const r of rows){
+      const dep=pdate(get(r,'departure')),arr=pdate(get(r,'arrival')),date=pdate(get(r,'date'))||dep||arr,cn=String(get(r,'client')).trim();
+      if(!date||!cn){skip++;continue}
+      const eid=emp(get(r,'employee')),cid=cli(cn,eid);
+      let tr=get(r,'transit');tr=tr===''||tr==null?(dep&&arr?Math.max(0,Math.round((D(arr)-D(dep))/864e5)):null):pnum(tr);
+      const o={id:uid(),date,ref:String(get(r,'ref')).trim(),clientId:cid,employeeId:eid||S.clients[cid].employeeId||'',flow:pflow(get(r,'flow')),mode:pmode(get(r,'mode')),destinationId:dst(get(r,'destination')),volume:pnum(get(r,'volume')),revenue:pnum(get(r,'revenue')),cost:pnum(get(r,'cost')),transit:tr};
+      o._b=pickBucket(date,counts);S.ops[o.id]=o;touched.add(o._b);ok++;
+    }}
+  save(...touched);
+  I={done:{ok,skip,ne,nc,type:I.type,file:I.file}};
+  render();
+}
+function pageImport(){
+  const acts=(window.XLSX?`<button class="btn" data-act="template">Télécharger le modèle Excel</button>`:'')+`<button class="btn" data-act="wipe" style="color:var(--bad)">Tout supprimer</button>`;
+  let body;
+  if(I&&I.done){const d=I.done;body=`<div class="card"><div class="empty"><b>${fn(d.ok)} ligne${d.ok>1?'s':''} importée${d.ok>1?'s':''} depuis ${esc(d.file)}</b>${d.skip?fn(d.skip)+' ligne(s) ignorée(s) : champ obligatoire vide ou doublon. ':''}${d.nc?d.nc+' client(s) créé(s). ':''}${d.ne?d.ne+' collaborateur(s) créé(s). ':''}<br><a class="btn pri" href="#tableau-de-bord">Voir le tableau de bord</a> <button class="btn" data-act="importReset">Importer un autre fichier</button></div></div>`}
+  else if(I&&I.sheets){
+    const rows=I.sheets[I.sheet],hd=rows[0],fields=IMPORT_FIELDS[I.type],miss=fields.filter(f=>f[2]&&I.map[f[0]]==null);
+    const opt=(k)=>`<option value="">Ne pas importer</option>`+hd.map((h,i)=>`<option value="${i}" ${I.map[k]===i?'selected':''}>${esc(h||'Colonne '+(i+1))}</option>`).join('');
+    body=`<article class="card"><div class="card-h"><div><h3>${esc(I.file)}</h3><p>${fn(rows.length-1)} lignes détectées. Vérifiez la correspondance des colonnes avant d'importer.</p></div><button class="btn ghost sm" data-act="importReset">Changer de fichier</button></div>
+    <div class="card-b" style="display:flex;flex-direction:column;gap:18px">
+      <div class="form-grid">${Object.keys(I.sheets).length>1?`<label class="field"><span>Feuille</span><select class="sel" id="i-sheet" data-imp="sheet">${Object.keys(I.sheets).map(n=>`<option ${n===I.sheet?'selected':''}>${esc(n)}</option>`).join('')}</select></label>`:''}
+        <label class="field"><span>Type de données</span><select class="sel" id="i-type" data-imp="type">${Object.entries(TYPE_LABEL).map(([k,l])=>`<option value="${k}" ${k===I.type?'selected':''}>${l}</option>`).join('')}</select></label></div>
+      <div class="map-grid">${fields.map(([k,l,req])=>`<label class="field"><span>${l}${req?' <em>*</em>':''}</span><select class="sel" id="i-m-${k}" data-map="${k}">${opt(k)}</select></label>`).join('')}</div>
+      <div class="tw"><table><thead><tr>${hd.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.slice(1,6).map(r=>`<tr>${hd.map((_,i)=>`<td>${esc(typeof r[i]==='number'&&r[i]>20000&&r[i]<80000&&Object.entries(I.map).some(([k,v])=>v===i&&/date|departure|arrival/.test(k))?frDate(pdate(r[i])):r[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      ${miss.length?`<div class="note bad">Indiquez la colonne correspondant à : ${miss.map(f=>esc(f[1])).join(', ')}.</div>`:''}
+      ${I.type==='ops'?'<p style="margin:0;color:var(--muted);font-size:13px">Les clients, collaborateurs et destinations absents de votre espace sont créés automatiquement. Si le transit time est vide, il est calculé à partir des dates de départ et d\'arrivée.</p>':''}
+      <div><button class="btn pri" data-act="importGo" ${miss.length||store.readOnly?'disabled':''}>Importer ${fn(rows.length-1)} lignes</button></div>
+    </div></article>`;
+  }else body=`<div class="drop" id="drop"><h3>Déposez un fichier Excel ou CSV</h3><p>Opérations, clients, collaborateurs ou destinations : l'application lit vos colonnes, vous propose une correspondance, puis intègre toutes les lignes dans vos analyses.</p><label class="btn pri">Choisir un fichier<input type="file" id="fileIn" accept=".xlsx,.xls,.csv,.txt,.ods" hidden></label></div>
+    <section class="grid g-3">${[['1. Déposez','Un export de votre TMS, de votre ERP ou un tableau Excel tenu à la main. Formats .xlsx, .xls, .ods et .csv.'],['2. Vérifiez','Les colonnes sont reconnues automatiquement (date, client, CA, coût, transit…). Vous corrigez si besoin.'],['3. Analysez','Les lignes rejoignent votre registre. Tableau de bord, moyennes et segmentations se mettent à jour.']].map(([t,p])=>`<article class="card"><div class="card-b"><h3 style="font-size:16px;margin-bottom:6px">${t}</h3><span style="color:var(--muted)">${p}</span></div></article>`).join('')}</section>`;
+  body+=`<article class="card"><div class="card-h"><div><h3>Sauvegarde complète</h3><p>Un fichier contenant tout votre espace, pour le conserver ou le transférer sur un autre ordinateur. Ce fichier n'est pas chiffré : rangez-le en lieu sûr.</p></div></div><div class="card-b" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" data-act="backup">Télécharger une sauvegarde</button><label class="btn">Restaurer une sauvegarde<input type="file" id="restoreIn" accept=".json,application/json" hidden></label></div></article>`;
+  return head('Outils','Import de documents','Importez vos fichiers pour alimenter toutes les analyses sans ressaisie.',acts)+banners()+syncCard()+body;
+}
+
+/* ---------- synchronisation avec un fichier Excel ---------- */
+const SY={handle:null,timer:null,busy:false,status:'idle',err:'',mod:0,size:0,blocked:null};
+const XL_TYPES=[{description:'Excel ou CSV',accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx','.xlsm'],'application/vnd.ms-excel':['.xls'],'text/csv':['.csv']}}];
+const idb=(mode,fn)=>new Promise((res,rej)=>{const r=indexedDB.open('tiq-handles',1);r.onupgradeneeded=()=>r.result.createObjectStore('h');r.onerror=()=>rej(r.error);r.onsuccess=()=>{const db=r.result;try{const tx=db.transaction('h',mode),q=fn(tx.objectStore('h'));tx.oncomplete=()=>{db.close();res(q&&q.result)};tx.onerror=tx.onabort=()=>{db.close();rej(tx.error)}}catch(e){db.close();rej(e)}}});
+const perm=async(h,ask)=>{try{const o={mode:'read'};if(await h.queryPermission(o)==='granted')return true;return ask?(await h.requestPermission(o))==='granted':false}catch(e){return false}};
+const syncNote=()=>S.sync?' La synchronisation Excel reste active : les lignes issues du fichier reviendront à sa prochaine modification si elles y figurent encore.':'';
+function stopSync(){clearInterval(SY.timer);SY.timer=null;SY.handle=null;SY.status='idle';SY.err='';SY.blocked=null;SY.mod=0;SY.size=0}
+function startWatch(){clearInterval(SY.timer);SY.status='watching';SY.timer=setInterval(tick,2000)}
+async function tick(){
+  if(!cur||!SY.handle||SY.busy)return;
+  if(!(await perm(SY.handle,false))){clearInterval(SY.timer);SY.status='perm';render();return}
+  await syncNow(false);
+}
+async function syncNow(force){
+  if(!cur||!SY.handle||SY.busy||store.readOnly)return;
+  SY.busy=true;const prevErr=SY.err;let changed=false;
+  try{
+    const f=await SY.handle.getFile();
+    if(force||f.lastModified!==SY.mod||f.size!==SY.size){
+      let g=f;
+      if(!force){await new Promise(r=>setTimeout(r,700));g=await SY.handle.getFile()}
+      if(force||(g.lastModified===f.lastModified&&g.size===f.size)){ // fichier stable : on lit
+        const r=applySheets(await parseSheets(g),g,force);
+        SY.mod=g.lastModified;SY.size=g.size;SY.err='';changed=true;
+        SY.blocked=r.blocked||null;
+      }
+    }else SY.err='';
+  }catch(e){
+    SY.err=e&&e.name==='NotFoundError'?'Le fichier est introuvable (renommé, déplacé ou supprimé). Resélectionnez-le.':e&&e.name==='NotReadableError'?'Fichier momentanément inaccessible (en cours d\'enregistrement ?). Nouvel essai automatique.':(e&&e.message)||'Lecture du fichier impossible.';
+  }
+  SY.busy=false;
+  if(changed||SY.err!==prevErr)render();
+}
+async function resumeSync(){
+  if(!S.sync||!S.sync.auto||!window.showOpenFilePicker)return;
+  try{
+    const h=await idb('readonly',s=>s.get(cur.id));
+    if(!h){SY.status='lost';render();return}
+    SY.handle=h;SY.mod=S.sync.mod||0;SY.size=S.sync.size||0;
+    if(await perm(h,false)){startWatch();await syncNow(false)}else SY.status='perm';
+  }catch(e){SY.status='lost'}
+  render();
+}
+function planSheets(sheets,skip){
+  const info=[],ignored=[],plan={employees:[],destinations:[],clients:[],ops:[]};
+  for(const [n,rows] of Object.entries(sheets)){
+    const hd=rows[0],type=guessType(hd),map=autoMap(type,hd);
+    if(IMPORT_FIELDS[type].some(f=>f[2]&&map[f[0]]==null)){ignored.push(n);continue}
+    const sk=!!(skip&&skip[n]);
+    info.push({n,type,rows:rows.length-1,skip:sk});
+    if(!sk)plan[type].push({rows:rows.slice(1),map});
+  }
+  return {plan,info,ignored};
+}
+/* Rapproche le contenu du fichier des données déjà liées : ajoute, met à jour, supprime. Les lignes saisies à la main (sans _src) ne sont jamais touchées. */
+function applySheets(sheets,file,force){
+  const sync=S.sync,{plan,info,ignored}=planSheets(sheets,sync&&sync.skip);
+  const R={add:0,upd:0,del:0,skip:0,kept:0},get=(r,m,k)=>m[k]==null?'':r[m[k]];
+  /* 1. opérations du fichier, avec une clé stable (référence, sinon contenu de la ligne) */
+  const recs=[],occ=new Map();
+  for(const {rows,map} of plan.ops)for(const r of rows){
+    const dep=pdate(get(r,map,'departure')),arr=pdate(get(r,map,'arrival')),date=pdate(get(r,map,'date'))||dep||arr,cn=String(get(r,map,'client')).trim();
+    if(!date||!cn){R.skip++;continue}
+    const ref=String(get(r,map,'ref')).trim(),dn=String(get(r,map,'destination')).trim(),flow=pflow(get(r,map,'flow')),mode=pmode(get(r,map,'mode'));
+    const volume=pnum(get(r,map,'volume')),revenue=pnum(get(r,map,'revenue')),cost=pnum(get(r,map,'cost'));
+    let tr=get(r,map,'transit');tr=tr===''||tr==null?(dep&&arr?Math.max(0,Math.round((D(arr)-D(dep))/864e5)):null):pnum(tr);
+    const b=ref?'r:'+norm(ref):'h:'+[date,norm(cn),norm(dn),volume,revenue,cost,flow,mode].join('|'),c=(occ.get(b)||0)+1;occ.set(b,c);
+    recs.push({k:b+'#'+c,date,ref,cn,en:String(get(r,map,'employee')).trim(),dn,flow,mode,volume,revenue,cost,transit:tr});
+  }
+  const have=new Map();for(const o of Object.values(S.ops))if(o._src&&o._k)have.set(o._k,o);
+  const want=new Set(recs.map(x=>x.k)),gone=[...have.keys()].filter(k=>!want.has(k));
+  /* garde-fou : une lecture qui ferait disparaître la moitié des lignes liées attend une confirmation */
+  if(!force&&have.size>=5&&gone.length>=Math.max(5,have.size/2))return {blocked:{del:gone.length,total:have.size}};
+  /* 2. référentiels */
+  const seen=new Set(),byE=new Map(emps().map(e=>[norm(e.name),e])),byC=new Map(clis().map(c=>[norm(c.name),c])),byD=new Map(dests().map(d=>[norm(d.name),d]));
+  const make=(map,coll,name,init)=>{const k=norm(name);if(!k)return null;let x=map.get(k),fresh=false;if(!x){x={id:uid(),name:String(name).trim(),...init,_src:1};S[coll][x.id]=x;map.set(k,x);R.add++;fresh=true}seen.add(x.id);return {x,fresh}};
+  const set=(m,p)=>{if(!m)return;if(m.fresh){Object.assign(m.x,p);return}const x=m.x;if(!x._src||x._ed)return;let ch=false;for(const k in p)if(x[k]!==p[k]){x[k]=p[k];ch=true}if(ch)R.upd++};
+  const emp=n=>{const m=make(byE,'employees',n,{role:''});return m?m.x.id:''};
+  for(const {rows,map} of plan.employees)for(const r of rows){const m=make(byE,'employees',get(r,map,'name'),{role:''});if(!m){R.skip++;continue}set(m,map.role!=null?{role:String(get(r,map,'role')).trim()}:{})}
+  for(const {rows,map} of plan.destinations)for(const r of rows){const m=make(byD,'destinations',get(r,map,'name'),{country:'',mode:'',base:null});if(!m){R.skip++;continue}const p={};if(map.country!=null)p.country=String(get(r,map,'country')).trim();if(map.base!=null){const b=get(r,map,'base');p.base=b===''||b==null?null:pnum(b)}set(m,p)}
+  for(const {rows,map} of plan.clients)for(const r of rows){const m=make(byC,'clients',get(r,map,'name'),{sector:'',country:'',employeeId:''});if(!m){R.skip++;continue}const p={};if(map.sector!=null)p.sector=String(get(r,map,'sector')).trim();if(map.country!=null)p.country=String(get(r,map,'country')).trim();if(map.employee!=null)p.employeeId=emp(get(r,map,'employee'));set(m,p)}
+  /* 3. opérations */
+  const counts=bucketCounts();
+  for(const x of recs){
+    const eid=emp(x.en),cm=make(byC,'clients',x.cn,{sector:'',country:'',employeeId:eid}),dm=make(byD,'destinations',x.dn,{country:'',mode:'',base:null});
+    if(!cm){R.skip++;continue}
+    const cid=cm.x.id,data={date:x.date,ref:x.ref,clientId:cid,employeeId:eid||S.clients[cid].employeeId||'',flow:x.flow,mode:x.mode,destinationId:dm?dm.x.id:'',volume:x.volume,revenue:x.revenue,cost:x.cost,transit:x.transit};
+    const o=have.get(x.k);
+    if(!o){const n={id:uid(),...data,_src:1,_k:x.k};n._b=pickBucket(x.date,counts);S.ops[n.id]=n;R.add++}
+    else if(o._ed)R.kept++;
+    else{let ch=false;for(const f in data)if(o[f]!==data[f]){o[f]=data[f];ch=true}if(ch){R.upd++;if(!String(o._b||'').startsWith('ops_'+o.date.slice(0,7)))o._b=pickBucket(o.date,counts)}}
+  }
+  for(const k of gone){delete S.ops[have.get(k).id];R.del++}
+  /* 4. référentiels liés qui ont disparu du fichier et ne servent plus nulle part */
+  const prune=(coll,used)=>{for(const x of Object.values(S[coll]))if(x._src&&!seen.has(x.id)&&!used.has(x.id)){delete S[coll][x.id];R.del++}};
+  prune('clients',new Set(Object.values(S.ops).map(o=>o.clientId)));
+  prune('destinations',new Set(Object.values(S.ops).map(o=>o.destinationId)));
+  prune('employees',new Set([...Object.values(S.ops).map(o=>o.employeeId),...Object.values(S.clients).map(c=>c.employeeId),...Object.values(S.reviews).map(r=>r.employeeId)]));
+  S.sync={...sync,file:file.name,mod:file.lastModified,size:file.size,last:new Date().toISOString(),info,ignored,res:R};
+  save();
+  const pl=(n,w)=>n+' '+w+(n>1?'s':'');
+  if(R.add+R.upd+R.del)toast('Excel synchronisé : '+pl(R.add,'ajout')+', '+pl(R.upd,'modification')+', '+pl(R.del,'suppression')+'.');
+  return R;
+}
+function askLink(h,f,sheets){
+  const {plan,info}=planSheets(sheets,S.sync&&S.sync.file===f.name?S.sync.skip:{});
+  if(!info.length){toast('Aucune feuille reconnue : il faut une ligne d\'en-têtes (date, client…) puis des lignes de données.');return}
+  const loose=!S.sync&&plan.ops.length?Object.values(S.ops).filter(o=>!o._src).length:0,other=S.sync&&S.sync.file!==f.name;
+  if(!loose&&!other){commitLink(h,f,sheets,false);return}
+  openModal({title:'Lier ce fichier',ok:'Lier le fichier',
+    hint:(other?'Vous remplacez le fichier lié ('+esc(S.sync.file)+'). Les lignes issues de l\'ancien fichier qui ne figurent pas dans le nouveau seront retirées. ':'')+(loose?fn(loose)+' opération'+(loose>1?'s sont':' est')+' déjà dans l\'application et ne vient pas de ce fichier. Si elles en proviennent, les garder créera des doublons.':''),
+    body:loose?`<div class="form-grid">${fld('loose','Que faire de ces opérations ?',{full:1,value:'keep',options:[['keep','Les conserver (risque de doublons)'],['replace','Les supprimer et reprendre celles de l\'Excel']]})}</div>`:'',
+    onSubmit:d=>{commitLink(h,f,sheets,d.loose==='replace')}});
+}
+async function commitLink(h,f,sheets,replace){
+  if(replace)for(const o of Object.values(S.ops))if(!o._src)delete S.ops[o.id];
+  const same=S.sync&&S.sync.file===f.name;
+  S.sync={file:f.name,auto:!!h,skip:same?S.sync.skip:{},mod:0,size:0,last:null};
+  SY.blocked=null;SY.err='';
+  if(h){SY.handle=h;try{await idb('readwrite',s=>s.put(h,cur.id))}catch(e){}}else SY.handle=null;
+  applySheets(sheets,f,true);
+  if(h){SY.mod=f.lastModified;SY.size=f.size;startWatch()}else SY.status='manual';
+  render();
+}
+async function manualLink(f){try{askLink(null,f,await parseSheets(f))}catch(e){toast(e.message||'Ce fichier n\'a pas pu être lu.')}}
+const allStore=()=>['employees','clients','destinations','ops'];
+function syncCard(){
+  const can=!!window.showOpenFilePicker,s=S.sync;
+  const ed=allStore().reduce((t,k)=>t+Object.values(S[k]).filter(x=>x._ed).length,0);
+  const fileIn=lbl=>`<label class="btn pri">${lbl}<input type="file" id="syncIn" accept=".xlsx,.xls,.csv,.ods" hidden></label>`;
+  const top=`<div class="card-h"><div><h3>Synchronisation avec un fichier Excel</h3><p>Liez votre fichier : dès qu'il est enregistré, les données de l'application se mettent à jour (ajouts, modifications, suppressions).</p></div></div>`;
+  let b='';
+  if(!s){
+    b=`<div style="display:flex;gap:10px;flex-wrap:wrap">${can?'<button class="btn pri" data-act="linkFile">Lier un fichier Excel</button>':fileIn('Charger un fichier Excel')}</div>
+    ${can?'':'<div class="note">Ce navigateur ne peut pas surveiller un fichier. Utilisez Chrome ou Edge pour la mise à jour automatique ; ici, rechargez le fichier à la main après chaque modification (les lignes sont mises à jour, pas dupliquées).</div>'}
+    <p style="margin:0;color:var(--muted);font-size:13px">Chaque feuille est reconnue d'après ses colonnes (opérations, clients, collaborateurs, destinations). Une colonne « Référence » propre à chaque opération permet de retrouver la ligne même si vous la modifiez dans l'Excel.</p>`;
+  }else{
+    const st=!s.auto?['neu','Mise à jour manuelle']:SY.status==='watching'?['good','Surveillance active']:SY.status==='perm'?['bad','Autorisation à renouveler']:SY.status==='lost'?['bad','Fichier à resélectionner']:['neu','Connexion…'],r=s.res||{};
+    b=`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="chip ${st[0]}">${st[1]}</span><b>${esc(s.file)}</b><span style="color:var(--muted);font-size:13px">${s.last?'dernière mise à jour le '+esc(new Date(s.last).toLocaleString('fr-FR')):''}</span></div>
+    <div style="color:var(--muted);font-size:13px">Dernière lecture : ${fn(r.add||0)} ajout(s), ${fn(r.upd||0)} modification(s), ${fn(r.del||0)} suppression(s)${r.kept?', '+fn(r.kept)+' ligne(s) modifiée(s) dans l\'application conservée(s)':''}${r.skip?', '+fn(r.skip)+' ligne(s) ignorée(s) (date ou client manquant)':''}.</div>
+    ${SY.err?`<div class="note bad">${esc(SY.err)}</div>`:''}
+    ${SY.blocked?`<div class="note bad"><b>Mise à jour suspendue par sécurité.</b> Le fichier ne contient plus que ${fn(SY.blocked.total-SY.blocked.del)} des ${fn(SY.blocked.total)} opérations liées (${fn(SY.blocked.del)} seraient supprimées). <button class="btn sm" data-act="syncNow">Appliquer quand même</button></div>`:''}
+    <div class="tw"><table><thead><tr><th>Feuille</th><th>Reconnue comme</th><th class="r">Lignes</th><th>Synchroniser</th></tr></thead><tbody>${(s.info||[]).map(i=>`<tr><td>${esc(i.n)}</td><td>${esc(TYPE_LABEL[i.type])}</td><td class="r">${fn(i.rows)}</td><td><input type="checkbox" data-skip="${esc(i.n)}" ${i.skip?'':'checked'} aria-label="Synchroniser la feuille ${esc(i.n)}"></td></tr>`).join('')}</tbody></table></div>
+    ${(s.ignored||[]).length?`<p style="margin:0;color:var(--muted);font-size:13px">Feuilles non reconnues, ignorées : ${s.ignored.map(x=>esc(x)).join(', ')}.</p>`:''}
+    <p style="margin:0;color:var(--muted);font-size:13px">Les lignes saisies à la main dans l'application ne sont jamais touchées. Une ligne issue de l'Excel que vous modifiez ici garde l'ensemble de ses valeurs (repère « modifiée ») jusqu'à ce que vous la rétablissiez.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">${s.auto&&SY.status==='perm'?'<button class="btn pri" data-act="syncResume">Reprendre la surveillance</button>':''}${s.auto&&SY.status==='lost'?'<button class="btn pri" data-act="linkFile">Resélectionner le fichier</button>':''}${s.auto&&SY.handle?'<button class="btn" data-act="syncNow">Synchroniser maintenant</button>':''}${!s.auto?fileIn('Mettre à jour depuis le fichier'):''}${can?'<button class="btn" data-act="linkFile">Changer de fichier</button>':''}${ed&&SY.handle?`<button class="btn" data-act="syncRevert">Rétablir ${fn(ed)} ligne(s) modifiée(s)</button>`:''}<button class="btn ghost" data-act="syncUnlink">Délier le fichier</button></div>`;
+  }
+  return `<article class="card">${top}<div class="card-b" style="display:flex;flex-direction:column;gap:14px">${b}</div></article>`;
+}
+
+/* ---------- export ---------- */
+function buildWorkbook(){
+  const wb=XLSX.utils.book_new(),all=Object.values(S.ops).sort((a,b)=>a.date.localeCompare(b.date)),a=agg(all),es=empStats(all),cs=cliStats(all);
+  const add=(name,rows,w)=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=(w||rows[0].map(()=>18)).map(x=>({wch:x}));XLSX.utils.book_append_sheet(wb,ws,name)};
+  const r1=v=>Math.round(v*10)/10,r2=v=>Math.round(v*100)/100,ne=es.length||1,nc=cs.filter(c=>c.n).length||1;
+  add('Synthèse',[['transitIQ · '+S.meta.group],['Export du',frDate(today())],['Devise',S.meta.currency||'EUR'],['Unité de volume',unit()],[],['Indicateur','Valeur'],
+    ["Chiffre d'affaires",r2(a.rev)],['Coûts de transport',r2(a.cost)],['Marge brute',r2(a.margin)],['Taux de marge (%)',a.rev?r1(a.margin/a.rev*100):''],['Volume transporté',r1(a.vol)],['Opérations',a.n],['Collaborateurs',es.length],['Clients',cs.length],
+    ['Transit moyen Import (j)',a.tImp==null?'':r1(a.tImp)],['Transit moyen Export (j)',a.tExp==null?'':r1(a.tExp)],[],['Moyennes',''],
+    ['Volume moyen par collaborateur',r1(a.vol/ne)],['Opérations moyennes par collaborateur',r1(a.n/ne)],['CA moyen par collaborateur',r2(a.rev/ne)],['Clients moyens par collaborateur',r1(mean(es.map(x=>x.clients)))],
+    ['CA moyen par client',r2(a.rev/nc)],['Coût moyen par client',r2(a.cost/nc)],['CA moyen par opération',a.n?r2(a.rev/a.n):''],['Coût moyen par opération',a.n?r2(a.cost/a.n):'']],[40,22]);
+  add('Opérations',[['Date','Référence','Client','Collaborateur','Flux','Mode','Destination','Volume','CA','Coût transport','Marge','Transit (j)','Transit de base (j)','Écart (j)','Semaine','Mois','Année'],...all.map(o=>{const b=S.destinations[o.destinationId],hb=hasBase(b);return [o.date,o.ref||'',cliName(o.clientId),empName(o.employeeId),o.flow,o.mode||'',o.destinationId?destName(o.destinationId):'',o.volume||0,o.revenue||0,o.cost||0,r2((o.revenue||0)-(o.cost||0)),o.transit??'',hb?+b.base:'',hb&&o.transit!=null?r1(o.transit-b.base):'',isoWeek(o.date),o.date.slice(0,7),o.date.slice(0,4)]})],[12,16,26,24,10,13,18,10,12,14,12,11,16,10,10,10,8]);
+  add('Destinations',[['Destination','Pays','Mode habituel','Transit de base (j)','Transit réel moyen (j)','Écart (j)','Dans les délais (%)','Opérations'],...destStats(all).map(x=>[x.d.name,x.d.country||'',x.d.mode||'',hasBase(x.d)?+x.d.base:'',x.avg==null?'':r1(x.avg),x.delta==null?'':r1(x.delta),x.onTime==null?'':r1(x.onTime*100),x.n])],[24,16,16,18,20,10,18,12]);
+  add('Collaborateurs',[['Collaborateur','Poste','Clients','Opérations','Volume','Écart volume vs moyenne (%)','CA','Coûts','Marge','Note moyenne /5','Nb notations'],...es.map(x=>[x.e.name,x.e.role||'',x.clients,x.n,r1(x.vol),a.vol?r1((x.vol-a.vol/ne)/(a.vol/ne)*100):'',r2(x.rev),r2(x.cost),r2(x.margin),x.rating?r1(x.rating.avg):'',x.rating?.n||0])],[26,22,9,11,10,24,13,13,13,15,12]);
+  add('Clients',[['Client','Secteur','Pays','Responsable','Opérations','Volume','CA','Coûts','Marge','Marge (%)','Coût moyen / opération','Part du CA (%)','Transit moyen (j)'],...cs.map(x=>[x.c.name,x.c.sector||'',x.c.country||'',x.c.employeeId?empName(x.c.employeeId):'',x.n,r1(x.vol),r2(x.rev),r2(x.cost),r2(x.margin),x.rev?r1(x.margin/x.rev*100):'',x.n?r2(x.cost/x.n):'',a.rev?r1(x.rev/a.rev*100):'',x.tAvg==null?'':r1(x.tAvg)])],[26,18,14,24,11,10,13,13,13,10,20,13,15]);
+  add('Notations',[['Date','Collaborateur','Qualité','Délais','Relation client','Note /5','Remarque'],...Object.values(S.reviews).sort((x,y)=>y.date.localeCompare(x.date)).map(x=>[x.date,empName(x.employeeId),x.q,x.d,x.r,r1(x.score),x.remark||''])],[12,24,9,9,14,9,70]);
+  for(const [g,name] of [['w','Par semaine'],['m','Par mois'],['y','Par année']]){
+    const keys=pSeq(all,g),bp=groupBy(all,o=>pKey(o.date,g));
+    add(name,[['Période','CA','Coûts','Marge','Volume','Opérations','Transit Import (j)','Transit Export (j)'],...keys.map(k=>{const x=agg(bp.get(k)||[]);return [k,r2(x.rev),r2(x.cost),r2(x.margin),r1(x.vol),x.n,x.tImp==null?'':r1(x.tImp),x.tExp==null?'':r1(x.tExp)]})],[12,13,13,13,10,11,17,17]);
+  }
+  {const yrs=[...new Set(all.map(o=>o.date.slice(0,4)))].sort();
+   for(const [k,name] of [['rev','CA année x mois'],['vol','Volume année x mois'],['n','Opérations année x mois']]){
+    const rows=MONTHS.map((mo,i)=>[mo,...yrs.map(y=>r2(metricOf(agg(all.filter(o=>o.date.slice(0,4)===y&&+o.date.slice(5,7)===i+1)),k)))]);
+    add(name,[['Mois',...yrs],...rows,['Total',...yrs.map((_,j)=>r2(rows.reduce((s,r)=>s+r[j+1],0)))]],[12,...yrs.map(()=>13)]);}}
+  for(const [dim,name,nameOf] of [['employeeId','CA mois x collaborateur',empName],['clientId','CA mois x client',cliName]]){
+    const keys=pSeq(all,'m'),by=groupBy(all,o=>o[dim]||'');
+    add(name,[['',...keys,'Total'],...[...by].map(([k,l])=>{const bp=groupBy(l,o=>pKey(o.date,'m'));const v=keys.map(x=>r2(agg(bp.get(x)||[]).rev));return [nameOf(k),...v,r2(v.reduce((s,x)=>s+x,0))]})],[26,...keys.map(()=>11),13]);
+  }
+  return wb;
+}
+function saveFile(filename,data,type){
+  try{const u=URL.createObjectURL(new Blob([data],{type:type||'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Fichier '+filename+' téléchargé.')}
+  catch(e){toast('Le téléchargement n\'a pas abouti. Réessayez.')}
+}
+
+/* ---------- modals & forms ---------- */
+let modalSubmit=null;
+function openModal({title,body,ok='Enregistrer',danger,onSubmit,hint,wide,view}){
+  modalSubmit=onSubmit;
+  $('#modalRoot').innerHTML=`<div class="overlay" id="overlay"><form class="modal ${wide?'wide':''}" id="modalForm" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header><h2>${esc(title)}</h2><button type="button" class="icon-btn" data-act="closeModal" aria-label="Fermer" style="font-size:20px">×</button></header><div class="mb">${hint?`<p class="hint">${hint}</p>`:''}${body||''}</div><footer>${view?'<button type="button" class="btn pri" data-act="closeModal">Fermer</button>':`<button type="button" class="btn" data-act="closeModal">Annuler</button><button class="btn ${danger?'danger':'pri'}">${esc(ok)}</button>`}</footer></form></div>`;
+  const f=$('#modalForm input:not([type=hidden]),#modalForm select,#modalForm textarea');if(f&&!view)f.focus();
+}
+const closeModal=()=>{$('#modalRoot').innerHTML='';modalSubmit=null};
+const fld=(name,label,o={})=>`<label class="field ${o.full?'full':''}"><span>${label}${o.req?' <em>*</em>':''}</span>${o.options?`<select class="sel" id="m-${name}" name="${name}" ${o.req?'required':''}>${o.options.map(([v,l])=>`<option value="${esc(v)}" ${String(v)===String(o.value??'')?'selected':''}>${esc(l)}</option>`).join('')}</select>`:o.area?`<textarea class="inp" id="m-${name}" name="${name}" placeholder="${esc(o.ph||'')}">${esc(o.value??'')}</textarea>`:`<input class="inp" id="m-${name}" name="${name}" type="${o.type||'text'}" value="${esc(o.value??'')}" ${o.req?'required':''} ${o.type==='number'?'step="any" min="0"':''} placeholder="${esc(o.ph||'')}">`}</label>`;
+const confirmDel=(title,hint,fn_)=>openModal({title,hint,ok:'Supprimer',danger:true,onSubmit:fn_});
+function canWrite(){if(store.readOnly){toast('Enregistrement indisponible : votre accès est en lecture seule.');return false}return true}
+function empForm(id){
+  const e=S.employees[id]||{};
+  openModal({title:id?'Modifier le collaborateur':'Nouveau collaborateur',body:`<div class="form-grid">${fld('name','Nom complet',{req:1,value:e.name,full:1,ph:'Ex. Antoine Dubois'})}${fld('role','Poste',{value:e.role,full:1,ph:'Ex. Import · Senior'})}</div>`,
+    onSubmit:d=>{const x=id?S.employees[id]:{id:uid()};x.name=d.name.trim();x.role=d.role.trim();delete x.demo;if(x._src)x._ed=1;S.employees[x.id]=x;save('employees')}});
+}
+function cliForm(id){
+  const c=S.clients[id]||{};
+  openModal({title:id?'Modifier le client':'Nouveau client',body:`<div class="form-grid">${fld('name','Nom du client',{req:1,value:c.name,full:1})}${fld('sector','Secteur',{value:c.sector,ph:'Ex. Agroalimentaire'})}${fld('country','Pays',{value:c.country})}${fld('employeeId','Collaborateur responsable',{full:1,value:c.employeeId,options:[['','Non attribué'],...emps().map(e=>[e.id,e.name])]})}</div>`,
+    onSubmit:d=>{const x=id?S.clients[id]:{id:uid()};Object.assign(x,{name:d.name.trim(),sector:d.sector.trim(),country:d.country.trim(),employeeId:d.employeeId});delete x.demo;if(x._src)x._ed=1;S.clients[x.id]=x;save('clients')}});
+}
+function opForm(id){
+  if(!clis().length){openModal({title:'Créez d\'abord un client',hint:'Une opération est toujours rattachée à un client. Ajoutez un client, puis revenez saisir l\'opération.',ok:'Ajouter un client',onSubmit:()=>{setTimeout(()=>cliForm(),0)}});return}
+  const o=S.ops[id]||{date:today(),flow:'Import',mode:'Maritime'};
+  openModal({title:id?'Modifier l\'opération':'Nouvelle opération',body:`<div class="form-grid">
+    ${fld('date','Date',{type:'date',req:1,value:o.date})}${fld('ref','Référence du dossier',{value:o.ref,ph:'Ex. IMP-2026-0412'})}
+    ${fld('clientId','Client',{req:1,value:o.clientId,options:clis().map(c=>[c.id,c.name])})}${fld('employeeId','Collaborateur',{value:o.employeeId??'auto',options:[...(id?[]:[['auto','Responsable du client']]),['','Non attribué'],...emps().map(e=>[e.id,e.name])]})}
+    ${fld('flow','Flux',{value:o.flow,options:[['Import','Import'],['Export','Export']]})}${fld('mode','Mode de transport',{value:o.mode,options:MODES.map(m=>[m,m])})}
+    ${fld('destinationId','Destination',{full:1,value:o.destinationId,options:[['','Non précisée'],...dests().map(x=>[x.id,x.name+(hasBase(x)?' · base '+nf1.format(x.base)+' j':'')])]})}
+    ${fld('volume','Volume ('+unit()+')',{type:'number',value:o.volume})}${fld('transit','Transit time (jours)',{type:'number',value:o.transit})}
+    ${fld('revenue',"Chiffre d'affaires ("+sym()+')',{type:'number',value:o.revenue})}${fld('cost','Coût de transport ('+sym()+')',{type:'number',value:o.cost})}</div>`,
+    onSubmit:d=>{
+      const x=id?S.ops[id]:{id:uid()},old=x._b;
+      Object.assign(x,{date:d.date,ref:d.ref.trim(),clientId:d.clientId,employeeId:d.employeeId==='auto'?(S.clients[d.clientId]?.employeeId||''):d.employeeId,flow:d.flow,mode:d.mode,destinationId:d.destinationId||'',volume:pnum(d.volume),revenue:pnum(d.revenue),cost:pnum(d.cost),transit:d.transit===''?null:pnum(d.transit)});delete x.demo;if(x._src)x._ed=1;
+      if(!old||!old.startsWith('ops_'+d.date.slice(0,7)))x._b=pickBucket(d.date,bucketCounts());
+      S.ops[x.id]=x;save(x._b,...(old&&old!==x._b?[old]:[]));
+    }});
+}
+function viewEmp(id){
+  const e=S.employees[id];if(!e)return;
+  const ops=fops().filter(o=>o.employeeId===id),a=agg(ops),r=rating(id),keys=pSeq(ops,'m',18),bp=groupBy(ops,o=>pKey(o.date,'m'));
+  const cl=[...groupBy(ops,o=>o.clientId||'')].map(([k,l])=>({k,...agg(l)})).sort((x,y)=>y.rev-x.rev).slice(0,6);
+  const rv=Object.values(S.reviews).filter(x=>x.employeeId===id).sort((x,y)=>y.date.localeCompare(x.date)).slice(0,3);
+  openModal({title:e.name,wide:1,view:1,hint:esc(e.role||'Collaborateur')+' · chiffres selon la période et les filtres en cours',body:`
+    <div class="mini">${[['Opérations',fn(a.n)],['Volume',f1(a.vol)+' '+esc(unit())],['CA',fm(a.rev)],['Marge',fm(a.margin)],['Clients en portefeuille',Object.values(S.clients).filter(c=>c.employeeId===id).length],['Note moyenne',r?nf1.format(r.avg)+' / 5':'–']].map(([l,v])=>`<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>
+    <h4>Chiffre d'affaires mensuel</h4>${lineChart({labels:keys.map(k=>pLabel(k,'m')),series:[{name:'CA',color:PAL[0],values:keys.map(k=>agg(bp.get(k)||[]).rev)}],fmt:fm})}
+    <h4>Principaux clients servis</h4>${cl.length?`<div class="tw"><table><thead><tr><th>Client</th><th class="r">Opérations</th><th class="r">Volume</th><th class="r">CA</th></tr></thead><tbody>${cl.map(x=>`<tr><td>${esc(cliName(x.k))}</td><td class="r">${fn(x.n)}</td><td class="r">${f1(x.vol)}</td><td class="r">${fm(x.rev)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">Aucune opération sur la période.</p>'}
+    <h4>Dernières notations</h4>${rv.length?rv.map(x=>`<div style="padding:8px 0;border-bottom:1px solid var(--line-2)">${stars(x.score)} <span style="color:var(--faint)">· ${frDate(x.date)}</span>${x.remark?`<div style="margin-top:4px">${esc(x.remark)}</div>`:''}</div>`).join(''):'<p class="hint">Pas encore de notation.</p>'}`});
+}
+function viewCli(id){
+  const c=S.clients[id];if(!c)return;
+  const ops=fops().filter(o=>o.clientId===id).sort((x,y)=>y.date.localeCompare(x.date)),a=agg(ops),keys=pSeq(ops,'m',18),bp=groupBy(ops,o=>pKey(o.date,'m'));
+  openModal({title:c.name,wide:1,view:1,hint:esc([c.sector,c.country,'Responsable : '+(c.employeeId?empName(c.employeeId):'non attribué')].filter(Boolean).join(' · ')),body:`
+    <div class="mini">${[['Opérations',fn(a.n)],['Volume',f1(a.vol)+' '+esc(unit())],['CA',fm(a.rev)],['Coûts',fm(a.cost)],['Taux de marge',pct(a.rev?a.margin/a.rev:NaN)],['Transit moyen',fd(a.tAvg)]].map(([l,v])=>`<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>
+    <h4>Chiffre d'affaires et coûts par mois</h4>${lineChart({labels:keys.map(k=>pLabel(k,'m')),series:[{name:'CA',color:PAL[0],values:keys.map(k=>agg(bp.get(k)||[]).rev)},{name:'Coûts',color:PAL[1],values:keys.map(k=>agg(bp.get(k)||[]).cost)}],fmt:fm})}
+    <h4>Dernières opérations</h4>${ops.length?`<div class="tw"><table><thead><tr><th>Date</th><th>Référence</th><th>Flux</th><th>Destination</th><th class="r">CA</th><th class="r">Coût</th><th class="r">Transit</th></tr></thead><tbody>${ops.slice(0,8).map(o=>`<tr><td>${frDate(o.date)}</td><td class="mono">${esc(o.ref||'–')}</td><td><span class="pill ${o.flow==='Import'?'imp':'exp'}">${o.flow}</span></td><td>${esc(destName(o.destinationId))}</td><td class="r">${fm(o.revenue)}</td><td class="r">${fm(o.cost)}</td><td class="r">${o.transit==null?'–':fd(o.transit)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">Aucune opération sur la période.</p>'}`});
+}
+function destForm(id){
+  const x0=S.destinations[id]||{};
+  openModal({title:id?'Modifier la destination':'Nouvelle destination',hint:'Le transit time de base est votre délai de référence. Chaque opération rattachée à cette destination lui est comparée.',
+    body:`<div class="form-grid">${fld('name','Destination',{req:1,value:x0.name,full:1,ph:'Ex. Rotterdam, Shanghai, Dakar…'})}${fld('country','Pays',{value:x0.country})}${fld('mode','Mode habituel',{value:x0.mode,options:[['','Tous modes'],...MODES.map(m=>[m,m])]})}${fld('base','Transit time de base (jours)',{type:'number',req:1,value:x0.base,full:1,ph:'Ex. 12'})}</div>`,
+    onSubmit:d=>{const x=id?S.destinations[id]:{id:uid()};Object.assign(x,{name:d.name.trim(),country:d.country.trim(),mode:d.mode,base:pnum(d.base)});delete x.demo;if(x._src)x._ed=1;S.destinations[x.id]=x;save('destinations')}});
+}
+function reviewForm(empId,id){
+  const x0=S.reviews[id]||{q:4,d:4,r:4,date:today(),employeeId:empId};
+  const pick=(n,l)=>`<div class="field"><span>${l}</span><div class="starpick" data-pick="${n}">${[1,2,3,4,5].map(i=>`<button type="button" data-star="${i}" class="${i<=x0[n]?'on':''}" aria-label="${i} sur 5">★</button>`).join('')}</div><input type="hidden" name="${n}" id="m-${n}" value="${x0[n]}"></div>`;
+  openModal({title:id?'Modifier la notation':'Nouvelle notation',body:`<div class="form-grid">${fld('employeeId','Collaborateur',{req:1,value:x0.employeeId,options:emps().map(e=>[e.id,e.name])})}${fld('date','Date',{type:'date',req:1,value:x0.date})}
+    ${pick('q','Qualité du travail')}${pick('d','Respect des délais')}${pick('r','Relation client')}${fld('remark','Remarque',{area:1,full:1,value:x0.remark,ph:'Points forts, axes de progrès, faits marquants…'})}</div>`,
+    onSubmit:d=>{const q=+d.q,dl=+d.d,r=+d.r,x=id?S.reviews[id]:{id:uid()};Object.assign(x,{employeeId:d.employeeId,date:d.date,q,d:dl,r,score:Math.round((q+dl+r)/3*10)/10,remark:d.remark.trim()});delete x.demo;S.reviews[x.id]=x;save('reviews')}});
+}
+function settingsForm(){
+  if(!S.meta)return;
+  openModal({title:'Paramètres du groupe',body:`<div class="form-grid">${fld('group','Nom du groupe',{req:1,value:S.meta.group,full:1})}${fld('manager','Votre nom',{value:S.meta.manager,full:1})}${fld('currency','Devise',{value:S.meta.currency,options:[['EUR','Euro (€)'],['MAD','Dirham (DH)'],['USD','Dollar ($)']]})}${fld('unit','Unité de volume',{value:S.meta.unit})}${fld('target','Objectif de CA annuel ('+sym()+')',{type:'number',value:S.meta.target,ph:'Facultatif'})}${fld('newpw','Nouveau mot de passe',{type:'password',ph:'Laisser vide pour ne pas changer'})}
+    <div class="field full" style="border-top:1px solid var(--line-2);padding-top:14px"><span>Zone sensible</span><div><button type="button" class="btn sm" data-act="wipe" style="color:var(--bad)">Effacer toutes les données du groupe</button></div></div></div>`,
+    onSubmit:d=>{Object.assign(S.meta,{group:d.group.trim(),manager:d.manager.trim(),currency:d.currency,unit:d.unit.trim()||'tonnes',target:d.target===''?null:pnum(d.target)});const acc=accounts.find(x=>x.id===cur.id);if(acc){acc.group=S.meta.group;acc.manager=S.meta.manager;saveAccounts()}save('meta');if(d.newpw){if(d.newpw.length<6)toast('Mot de passe inchangé : il faut au moins 6 caractères.');else changePw(d.newpw)}}});
+}
+function allDocIds(){return [...new Set(['meta','employees','clients','reviews','destinations',...store.known,...Object.values(S.ops).map(o=>o._b)])]}
+
+/* ---------- demo data ---------- */
+function loadDemo(){
+  let seed=42;const rnd=()=>(seed=(seed*1664525+1013904223)>>>0)/4294967296,pick=a=>a[Math.floor(rnd()*a.length)];
+  const E=[['Yasmine Bennani','Import · Senior'],['Karim El Fassi','Export · Confirmé'],['Salma Idrissi','Import · Confirmée'],['Mehdi Tazi','Export · Junior'],['Nadia Chraibi','Transit · Senior']].map(([name,role])=>({id:uid(),name,role,demo:true}));
+  E.forEach(e=>S.employees[e.id]=e);
+  const C=[['Atlas Agrumes','Agroalimentaire','Maroc',0,1.5],['Détroit Textile','Textile','Espagne',1,1.2],['Nordhaven Pièces Auto','Automobile','Allemagne',2,1.3],['Maison Lavande','Cosmétique','France',1,.6],['Oryx Électronique','Électronique','Chine',0,1.1],['Cèdre Bois et Dérivés','Matériaux','Maroc',4,.7],['Pêcheries du Cap','Produits de la mer','Sénégal',3,.5],['Soleil Emballages','Emballage','Turquie',2,.8]].map(([name,sector,country,e,w])=>({id:uid(),name,sector,country,employeeId:E[e].id,demo:true,w}));
+  C.forEach(c=>{const {w,...r}=c;S.clients[c.id]=r});
+  const DS=[['Rotterdam','Pays-Bas',9],['Shanghai','Chine',32],['Marseille','France',4],['Hambourg','Allemagne',10],['Istanbul','Turquie',8],['Dakar','Sénégal',6],['Algésiras','Espagne',2]].map(([name,country,base])=>({id:uid(),name,country,mode:'',base,demo:true}));
+  DS.forEach(d=>S.destinations[d.id]=d);
+  const counts=bucketCounts(),t=today(),T={Maritime:[14,26],'Aérien':[2,5],Routier:[4,9],Ferroviaire:[9,16]},touched=new Set();
+  for(let i=0;i<330;i++){
+    const ago=Math.floor(Math.pow(rnd(),1.12)*760),date=addDays(t,-ago);
+    let c=pick(C);if(rnd()>c.w/1.5)c=pick(C);
+    const flow=rnd()<.58?'Import':'Export',mode=pick(['Maritime','Maritime','Maritime','Routier','Routier','Aérien','Ferroviaire']);
+    const vol=Math.round((mode==='Aérien'?1+rnd()*5:6+rnd()*34)*10)/10,rate=mode==='Aérien'?900+rnd()*500:95+rnd()*90;
+    const revenue=Math.round(vol*rate*(1+(760-ago)/3600)),cost=Math.round(revenue*(.66+rnd()*.18));
+    const dd=pick(DS),tr=Math.max(1,Math.round(dd.base+rnd()*6-3.2+(flow==='Import'?.6:0)));
+    const o={id:uid(),date,ref:(flow==='Import'?'IMP-':'EXP-')+date.slice(2,4)+'-'+String(1000+i),clientId:c.id,employeeId:rnd()<.85?c.employeeId:pick(E).id,flow,mode,destinationId:dd.id,volume:vol,revenue,cost,transit:tr,demo:true};
+    o._b=pickBucket(date,counts);S.ops[o.id]=o;touched.add(o._b);
+  }
+  const R=['Dossiers suivis avec rigueur, très bon relationnel avec les transitaires.','Quelques retards de transmission documentaire ce mois-ci, à surveiller.','Excellente réactivité sur les urgences clients.','Bonne progression, gagnerait à anticiper davantage les réservations.'];
+  E.forEach((e,i)=>{for(let k=0;k<2;k++){const q=3+Math.floor(rnd()*3),d=2+Math.floor(rnd()*4),r=3+Math.floor(rnd()*3),id=uid();S.reviews[id]={id,employeeId:e.id,date:addDays(t,-(20+k*90+i*7)),q,d,r,score:Math.round((q+d+r)/3*10)/10,remark:pick(R),demo:true}}});
+  save('employees','clients','reviews','destinations',...touched);
+}
+
+/* ---------- actions ---------- */
+const ACT={
+  closeModal,settings:settingsForm,logout,viewEmp,viewCli,
+  gatePick(id){gate={view:'login',id,err:''};renderGate()},gateNew(){gate={view:'new',id:null,err:''};renderGate()},gateBack(){gate={view:'list',id:null,err:''};renderGate()},gateDel(){gate.view='del';gate.err='';renderGate()},
+  backup(){saveFile('transitiq-sauvegarde-'+norm(S.meta.group).slice(0,24)+'-'+today()+'.json',JSON.stringify(S),'application/json')},
+  editReview(id){canWrite()&&reviewForm(null,id)},
+  resetF(){Object.assign(F,{period:'365',from:'',to:'',flow:'all',mode:'all'});render()},
+  addEmp(){canWrite()&&empForm()},editEmp(id){canWrite()&&empForm(id)},
+  delEmp(id){canWrite()&&confirmDel('Supprimer '+S.employees[id].name+' ?','Son profil et ses notations sont supprimés. Ses opérations restent dans l\'historique et ses clients deviennent non attribués.',()=>{delete S.employees[id];for(const c of Object.values(S.clients))if(c.employeeId===id)c.employeeId='';for(const r of Object.values(S.reviews))if(r.employeeId===id)delete S.reviews[r.id];save('employees','clients','reviews')})},
+  addCli(){canWrite()&&cliForm()},editCli(id){canWrite()&&cliForm(id)},
+  delCli(id){canWrite()&&confirmDel('Supprimer '+S.clients[id].name+' ?','La fiche client est supprimée. Ses opérations restent dans l\'historique sous la mention « Client supprimé ».',()=>{delete S.clients[id];save('clients')})},
+  addDest(){canWrite()&&destForm()},editDest(id){canWrite()&&destForm(id)},
+  delDest(id){canWrite()&&confirmDel('Supprimer '+S.destinations[id].name+' ?','La destination et son transit de base sont supprimés. Les opérations concernées restent dans l\'historique.',()=>{delete S.destinations[id];save('destinations')})},
+  addOp(){canWrite()&&opForm()},editOp(id){canWrite()&&opForm(id)},
+  delOp(id){canWrite()&&confirmDel('Supprimer cette opération ?','L\'opération '+esc(S.ops[id].ref||'du '+frDate(S.ops[id].date))+' sera retirée de toutes les analyses.',()=>{const b=S.ops[id]._b;delete S.ops[id];save(b)})},
+  moreOps(){U.O.limit+=60;render()},
+  addReview(id){canWrite()&&(emps().length?reviewForm(id):toast('Ajoutez d\'abord un collaborateur.'))},
+  delReview(id){canWrite()&&confirmDel('Supprimer cette notation ?','La note et sa remarque seront définitivement retirées.',()=>{delete S.reviews[id];save('reviews')})},
+  loadDemo(){if(canWrite()){loadDemo();render();toast('Données d\'exemple chargées.')}},
+  clearDemo(){canWrite()&&confirmDel('Retirer les données d\'exemple ?','Seuls les éléments d\'exemple sont supprimés. Tout ce que vous avez saisi ou importé est conservé.',()=>{const ids=allDocIds();for(const k of ['employees','clients','reviews','destinations','ops'])for(const x of Object.values(S[k]))if(x.demo)delete S[k][x.id];for(const c of Object.values(S.clients))if(c.employeeId&&!S.employees[c.employeeId])c.employeeId='';save(...ids.filter(i=>i!=='meta'))})},
+  wipe(){confirmDel('Effacer toutes les données ?','Collaborateurs, clients, destinations, opérations et notations de votre groupe seront supprimés définitivement. Pensez à exporter en Excel avant.'+syncNote(),()=>{U.sel.clear();SY.blocked=null;const ids=allDocIds();S.employees={};S.clients={};S.reviews={};S.destinations={};S.ops={};save(...ids.filter(i=>i!=='meta'))})},
+  importReset(){I=null;render()},
+  importGo(){canWrite()&&importRows()},
+  template(){
+    const wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Date','Référence','Client','Collaborateur','Flux','Mode','Destination','Volume','CA','Coût transport','Transit (jours)'],['15/11/2026','IMP-26-0001','Nom du client','Nom du collaborateur','Import','Maritime','Rotterdam',24.5,4200,3100,18]]),'Opérations');
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Destination','Pays','Transit de base (jours)']]),'Destinations');
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Client','Secteur','Pays','Responsable']]),'Clients');
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Nom','Poste']]),'Collaborateurs');
+    saveFile('transitiq-modele-import.xlsx',XLSX.write(wb,{type:'array',bookType:'xlsx'}));
+  },
+  export(){
+    if(!S.meta)return;
+    if(!window.XLSX){toast('L\'export Excel n\'a pas pu se charger. Rechargez la page.');return}
+    saveFile('transitiq-'+norm(S.meta.group).slice(0,24)+'-'+today()+'.xlsx',XLSX.write(buildWorkbook(),{type:'array',bookType:'xlsx'}));
+  }
+};
+Object.assign(ACT,{
+  async linkFile(){
+    if(!canWrite())return;
+    if(!window.showOpenFilePicker){toast('Ce navigateur ne peut pas surveiller un fichier. Utilisez Chrome ou Edge.');return}
+    let h;
+    try{[h]=await showOpenFilePicker({multiple:false,types:XL_TYPES})}catch(e){if(e.name!=='AbortError')toast('Sélection impossible ici. Ouvrez l\'application dans Chrome ou Edge.');return}
+    try{const f=await h.getFile();askLink(h,f,await parseSheets(f))}catch(e){toast(e.message||'Ce fichier n\'a pas pu être lu.')}
+  },
+  syncNow(){syncNow(true)},
+  async syncResume(){if(!SY.handle)return;if(await perm(SY.handle,true)){startWatch();await syncNow(false)}render()},
+  syncUnlink(){openModal({title:'Délier le fichier Excel ?',ok:'Délier',hint:'Les données déjà intégrées restent dans l\'application, mais le fichier ne les met plus à jour.',onSubmit:()=>{for(const k of allStore())for(const x of Object.values(S[k])){delete x._src;delete x._k;delete x._ed}idb('readwrite',s=>s.delete(cur.id)).catch(()=>{});stopSync();S.sync=null;save()}})},
+  syncRevert(){openModal({title:'Rétablir les lignes modifiées ?',ok:'Rétablir',hint:'Vos modifications sur les lignes issues de l\'Excel seront remplacées par le contenu du fichier.',onSubmit:()=>{for(const k of allStore())for(const x of Object.values(S[k]))delete x._ed;save();syncNow(true)}})},
+  wipeOps(){if(!canWrite())return;const n=Object.keys(S.ops).length;confirmDel('Supprimer toutes les opérations ?',fn(n)+' opération'+(n>1?'s':'')+' seront retirées de toutes les analyses.'+syncNote(),()=>{S.ops={};U.sel.clear();SY.blocked=null;save()})},
+  wipeCli(){if(!canWrite())return;confirmDel('Supprimer tous les clients ?','Toutes les fiches client sont supprimées. Les opérations restent dans l\'historique sous la mention « Client supprimé ».'+syncNote(),()=>{S.clients={};save()})},
+  wipeEmp(){if(!canWrite())return;confirmDel('Supprimer tous les collaborateurs ?','Les profils et leurs notations sont supprimés. Les opérations restent dans l\'historique et les clients deviennent non attribués.'+syncNote(),()=>{S.employees={};S.reviews={};for(const c of Object.values(S.clients))c.employeeId='';save()})},
+  wipeDest(){if(!canWrite())return;confirmDel('Supprimer toutes les destinations ?','Les destinations et leurs transits de base sont supprimés. Les opérations restent dans l\'historique.'+syncNote(),()=>{S.destinations={};save()})},
+  selClear(){U.sel.clear();render()},
+  selAllFiltered(){for(const id of U.O.ids||[])U.sel.add(id);render()},
+  bulkDel(){if(!canWrite()||!U.sel.size)return;const n=U.sel.size;confirmDel('Supprimer '+fn(n)+' opération'+(n>1?'s':'')+' ?','Elles seront retirées de toutes les analyses.'+syncNote(),()=>{for(const id of U.sel)delete S.ops[id];U.sel.clear();save()})},
+  bulkEdit(){
+    if(!canWrite()||!U.sel.size)return;
+    const keep=[['__keep','— Ne pas modifier —']],n=U.sel.size;
+    openModal({title:'Modifier '+fn(n)+' opération'+(n>1?'s':''),hint:'Seuls les champs que vous renseignez sont appliqués à toute la sélection.',
+      body:`<div class="form-grid">${fld('clientId','Client',{value:'__keep',options:[...keep,...clis().map(c=>[c.id,c.name])]})}${fld('employeeId','Collaborateur',{value:'__keep',options:[...keep,['','Non attribué'],...emps().map(e=>[e.id,e.name])]})}${fld('flow','Flux',{value:'__keep',options:[...keep,['Import','Import'],['Export','Export']]})}${fld('mode','Mode de transport',{value:'__keep',options:[...keep,...MODES.map(m=>[m,m])]})}${fld('destinationId','Destination',{full:1,value:'__keep',options:[...keep,['','Non précisée'],...dests().map(x=>[x.id,x.name])]})}</div>`,
+      onSubmit:d=>{let c=0;for(const id of U.sel){const o=S.ops[id];if(!o)continue;let ch=false;for(const k of ['clientId','employeeId','flow','mode','destinationId'])if(d[k]!==undefined&&d[k]!=='__keep'&&o[k]!==d[k]){o[k]=d[k];ch=true}if(ch){if(o._src)o._ed=1;delete o.demo;c++}}save();toast(fn(c)+' opération'+(c>1?'s':'')+' modifiée'+(c>1?'s':'')+'.')}});
+  }
+});
+
+let toastT;
+function toast(msg){let t=$('.toast');if(!t){t=document.createElement('div');t.className='toast';t.setAttribute('role','status');document.body.appendChild(t)}t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,4200)}
+
+document.addEventListener('click',e=>{
+  const st=e.target.closest('[data-star]');
+  if(st){const box=st.parentElement,v=+st.dataset.star;box.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.star<=v));$('#m-'+box.dataset.pick).value=v;return}
+  const u=e.target.closest('[data-u][data-v]');
+  if(u){const p=u.dataset.u.split('.');let o=U;while(p.length>1)o=o[p.shift()];o[p[0]]=u.dataset.v;render();return}
+  const a=e.target.closest('[data-act]');
+  if(a&&ACT[a.dataset.act]){e.preventDefault();$('#addMenu').open=false;ACT[a.dataset.act](a.dataset.id);return}
+  if(!e.target.closest('#addMenu'))$('#addMenu').open=false;
+  if(e.target.id==='overlay')closeModal();
+  if(e.target.closest('#menuBtn'))$('#rail').classList.toggle('open');else if(!e.target.closest('#rail')||e.target.closest('.nav a'))$('#rail').classList.remove('open');
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.dataset.sel){t.checked?U.sel.add(t.dataset.sel):U.sel.delete(t.dataset.sel);render()}
+  else if(t.dataset.selall){for(const x of document.querySelectorAll('[data-sel]'))t.checked?U.sel.add(x.dataset.sel):U.sel.delete(x.dataset.sel);render()}
+  else if(t.dataset.skip!=null){if(S.sync){S.sync.skip={...S.sync.skip,[t.dataset.skip]:!t.checked};save();if(SY.handle)syncNow(true);else render()}}
+  else if(t.id==='syncIn'&&t.files[0])manualLink(t.files[0]);
+  else if(t.dataset.f){F[t.dataset.f]=t.value;render()}
+  else if(t.dataset.imp==='sheet'){setSheet(t.value);render()}
+  else if(t.dataset.imp==='type'){I.type=t.value;I.map=autoMap(I.type,I.sheets[I.sheet][0]);render()}
+  else if(t.dataset.map){if(t.value==='')delete I.map[t.dataset.map];else I.map[t.dataset.map]=+t.value;render()}
+  else if(t.id==='fileIn'&&t.files[0])handleFile(t.files[0]);
+  else if(t.id==='restoreIn'&&t.files[0])t.files[0].text().then(x=>{const d=JSON.parse(x);if(!d||!d.meta||typeof d.ops!=='object')throw 0;pendingRestore=d;
+    openModal({title:'Restaurer cette sauvegarde ?',hint:'Le contenu actuel de votre espace sera remplacé par celui du fichier : '+esc(d.meta.group||'')+', '+Object.keys(d.ops).length+' opérations.',ok:'Restaurer',danger:true,onSubmit:()=>{resetS();for(const k of ['meta','employees','clients','reviews','destinations','ops'])S[k]=pendingRestore[k]||(k==='meta'?null:{});pendingRestore=null;save();toast('Sauvegarde restaurée.')}})}).catch(()=>toast('Ce fichier n\'est pas une sauvegarde transitIQ valide.'));
+});
+document.addEventListener('input',e=>{if(e.target.id==='opq'){U.O.q=e.target.value;U.O.limit=60;render()}});
+document.addEventListener('submit',e=>{
+  e.preventDefault();
+  const d=Object.fromEntries(new FormData(e.target));
+  if(e.target.id==='gateLogin'){gateLogin(d.pw);return}
+  if(e.target.id==='gateNewForm'){gateCreate(d);return}
+  if(e.target.id==='gateDelForm'){if((d.word||'').trim().toUpperCase()!=='SUPPRIMER'){gate.err='Tapez le mot SUPPRIMER pour confirmer.';renderGate();return}
+    localStorage.removeItem(LSD+gate.id);accounts=accounts.filter(x=>x.id!==gate.id);saveAccounts();gate={view:accounts.length?'list':'new',id:null,err:''};renderGate();return}
+  if(0){
+  }else if(e.target.id==='modalForm'&&modalSubmit){const fn_=modalSubmit;closeModal();fn_(d);render()}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+addEventListener('beforeunload',()=>{if(cur&&store.saving)persist()});
+async function handleFile(f){try{await readFile(f)}catch(err){I=null;toast(err.message||'Ce fichier n\'a pas pu être lu.')}render()}
+document.addEventListener('dragover',e=>{const d=$('#drop');if(d){e.preventDefault();d.classList.add('over')}});
+document.addEventListener('dragleave',e=>{const d=$('#drop');if(d&&!e.relatedTarget)d.classList.remove('over')});
+document.addEventListener('drop',e=>{const d=$('#drop');if(d){e.preventDefault();d.classList.remove('over');const f=e.dataTransfer.files[0];if(f)handleFile(f)}});
+const tip=$('#tip');
+document.addEventListener('mousemove',e=>{const t=e.target.closest&&e.target.closest('[data-tip]');if(!t){tip.hidden=true;return}tip.textContent=t.dataset.tip;tip.hidden=false;const w=tip.offsetWidth,h=tip.offsetHeight;tip.style.left=Math.min(innerWidth-w-8,e.clientX+14)+'px';tip.style.top=Math.max(8,e.clientY-h-12)+'px'});
+addEventListener('hashchange',()=>{U.O.limit=60;render();$('#scroll').scrollTop=0});
+init();
+</script>
+</body>
+</html>
